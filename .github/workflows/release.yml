@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.7.0: Hurtigkort (lim inn ferdige par, ingen modell nødvendig) og ukemål for fokus med fremdriftslinje."
+          releaseBody: "2.8.0: Stokk-eksport, omvendt øving, studieplan fra registrert prøve, fargevarsel på nedtelling og lang pause etter 4 fokusøkter."
           releaseDraft: false
           prerelease: false
