@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { GraduationCap, PenLine, Sparkles, Trash2, Loader2, Copy, Check, RotateCcw, Layers, Swords, CalendarDays, Flame } from "lucide-react";
-import { Card, Deck, studyApi, schoolApi, StudyStats } from "../api";
+import { GraduationCap, PenLine, Sparkles, Trash2, Loader2, Copy, Check, RotateCcw, Layers, Swords, CalendarDays, Flame, Download } from "lucide-react";
+import { Card, Deck, Exam, studyApi, schoolApi, StudyStats } from "../api";
 import { useApp } from "../store";
 
 const ACTIONS: [string, string][] = [["summarize", "Oppsummer"], ["bullets", "Punkter"], ["fix", "Rett feil"], ["simplify", "Forenkle"], ["formal", "Formell tone"], ["to_en", "Til engelsk"], ["to_no", "Til norsk"], ["explain", "Forklar"], ["questions", "Lag spørsmål"]];
@@ -43,6 +43,7 @@ function Cards({ model }: { model: string }) {
     else setQuiz({ ...quiz, i: quiz.i + 1, pick: null });
   };
   const [study, setStudy] = useState<{ deck: Deck; queue: Card[]; i: number; flip: boolean; done: number } | null>(null);
+  const [reverse, setReverse] = useState(false);
   const load = () => studyApi.decks().then(setDecks).catch((e) => setErr(clean(e)));
   useEffect(() => { load(); }, []);
   const gen = async () => {
@@ -94,8 +95,8 @@ function Cards({ model }: { model: string }) {
         <div className="mb-3 flex w-full items-center text-sm text-white/65"><span>{study.deck.title}</span><span className="ml-auto">{study.i + 1} / {study.queue.length}</span></div>
         <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div className="sysbar h-full transition-all" style={{ width: `${(study.i / study.queue.length) * 100}%` }} /></div>
         <button onClick={() => setStudy({ ...study, flip: true })} className="glass-soft flex min-h-[220px] w-full animate-pop flex-col items-center justify-center rounded-3xl p-8 text-center" key={c.id + "-" + study.i}>
-          <div className="text-[11px] uppercase tracking-wider text-white/55">{study.flip ? "Svar" : "Spørsmål"}</div>
-          <div className="mt-3 text-lg font-medium">{study.flip ? c.back : c.front}</div>
+          <div className="text-[11px] uppercase tracking-wider text-white/55">{study.flip ? "Svar" : "Spørsmål"}{reverse ? " · omvendt" : ""}</div>
+          <div className="mt-3 text-lg font-medium">{study.flip !== reverse ? c.back : c.front}</div>
           {!study.flip && <div className="mt-5 text-xs text-white/55">Trykk for å se svaret</div>}
         </button>
         {study.flip && <div className="mt-4 grid w-full animate-rise grid-cols-4 gap-2">{GRADES.map(([g, l, s]) => <button key={g} onClick={() => grade(g)} className="glass-soft rounded-2xl px-2 py-3 text-sm font-medium transition hover:bg-white/15">{l}{s && <div className="text-[10px] font-normal text-white/55">{s}</div>}</button>)}</div>}
@@ -135,6 +136,11 @@ function Cards({ model }: { model: string }) {
             <div className="min-w-0 flex-1"><div className="font-medium">Tren svake kort</div><div className="text-xs text-white/70">10 spørsmål på tvers av alle stokker, med de du sliter mest med først.</div></div>
             <button className="btn-primary" onClick={startWeak}>Start</button>
           </div>)}
+        {decks.length > 0 && (
+          <label className="flex items-center gap-2 px-1 text-xs text-white/70">
+            <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} className="h-3.5 w-3.5 accent-[rgb(var(--accent))]" />
+            Omvendt øving: se svaret og gjett spørsmålet
+          </label>)}
         {decks.map((d) => (
           <div key={d.id} className="glass-soft group flex animate-rise items-center gap-3 rounded-2xl px-4 py-3">
             <Layers size={18} className="flex-none text-white/60" />
@@ -142,6 +148,7 @@ function Cards({ model }: { model: string }) {
               <div className="text-xs text-white/60">{d.total} kort · {d.due} å øve på · {d.learned} lært</div></div>
             <button className="glass-soft rounded-xl px-3 py-1.5 text-sm disabled:opacity-40" disabled={d.total < 3} title={d.total < 3 ? "Trenger minst 3 kort" : "Flervalgsquiz"} onClick={() => startQuiz(d)}>Quiz</button>
             <button className="btn-primary" disabled={!d.due} onClick={() => start(d)}>Øv ({d.due})</button>
+            <a href={`/api/study/decks/${d.id}/export`} download title="Last ned stokken som tekst" className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Download size={14} /></a>
             <button title="Slett stokken" onClick={() => confirm(`Slette «${d.title}» og alle kortene?`) && studyApi.delDeck(d.id).then(load)} className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Trash2 size={14} /></button>
           </div>))}
       </div>
@@ -165,6 +172,8 @@ function StatsStrip() {
 
 function Plan() {
   const [topics, setTopics] = useState(""); const [exam, setExam] = useState(""); const [subj, setSubj] = useState("");
+  const [exams, setExams] = useState<Exam[]>([]);
+  useEffect(() => { schoolApi.exams().then((r) => setExams(r.exams.filter((e) => e.days_left >= 0))).catch(() => {}); }, []);
   const [items, setItems] = useState<{ due: string; text: string }[] | null>(null); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
   const list = () => topics.split("\n").map((t) => t.trim()).filter(Boolean);
   const go = async (commit: boolean) => {
@@ -178,6 +187,11 @@ function Plan() {
       <div className="glass-soft rounded-3xl p-4">
         <div className="flex items-center gap-2 text-sm font-medium"><CalendarDays size={15} />Lag studieplan</div>
         <p className="mt-1 text-xs text-white/60">Skriv ett emne per linje og når prøven er. Planen fordeler emnene over dagene, legger inn repetisjon etter to dager og en samlet repetisjon dagen før.</p>
+        {exams.length > 0 && (
+          <select className={`${field} mt-3 w-full`} defaultValue="" onChange={(e) => { const x = exams[+e.target.value]; if (x) { setSubj(x.subject); setExam(x.date); } }}>
+            <option value="" disabled>Bruk registrert prøve…</option>
+            {exams.map((x, i) => <option key={x.id} value={i}>{x.subject} · {x.date}{x.days_left === 0 ? " (i dag)" : ` (om ${x.days_left} dager)`}</option>)}
+          </select>)}
         <input className={`${field} mt-3 w-full`} placeholder="Fag (valgfritt), f.eks. Matte" maxLength={60} value={subj} onChange={(e) => setSubj(e.target.value)} />
         <textarea className={`${field} mt-2 h-32 w-full resize-none`} placeholder={"Brøk\nLikninger\nGeometri"} value={topics} onChange={(e) => setTopics(e.target.value)} />
         <label className="mt-2 flex items-center gap-3 text-sm text-white/70">Prøvedato<input type="date" className={field} value={exam} onChange={(e) => setExam(e.target.value)} /></label>

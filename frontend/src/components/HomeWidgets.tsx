@@ -170,7 +170,7 @@ export function ExamsCard() {
       <div className="flex items-center gap-2 text-sm font-semibold"><Hourglass size={15} />Prøvenedtelling<span className="ml-auto text-xs font-normal text-white/60">{upcoming.length ? `${upcoming.length} kommende` : "ingen planlagt"}</span></div>
       {next && (
         <div className="mt-3 flex items-end gap-3">
-          <div className="text-4xl font-semibold tabular-nums">{next.days_left === 0 ? "I dag" : next.days_left}</div>
+          <div className={`text-4xl font-semibold tabular-nums ${next.days_left === 0 ? "text-rose-600" : next.days_left <= 2 ? "text-rose-600" : next.days_left <= 5 ? "text-amber-600" : ""}`}>{next.days_left === 0 ? "I dag" : next.days_left}</div>
           <div className="pb-1 text-xs text-white/65">{next.days_left === 0 ? `${next.subject} er i dag. Lykke til!` : next.days_left === 1 ? `dag til ${next.subject}` : `dager til ${next.subject} (${fmt(next.date)})`}</div>
         </div>)}
       <div className="mt-3 space-y-1.5">

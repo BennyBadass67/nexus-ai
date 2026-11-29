@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import db, ollama, tools
@@ -213,6 +213,20 @@ def decks():
             COALESCE(SUM(CASE WHEN k.reps>=3 AND k.interval>=6 THEN 1 ELSE 0 END),0) AS learned
             FROM decks d LEFT JOIN cards k ON k.deck_id=d.id GROUP BY d.id ORDER BY d.created_at DESC""", (now,)).fetchall()
     return [dict(r) for r in rows]
+
+
+# v2.8.0: Stokk-eksport - last ned stokken som tekst ("front = bak" per linje). Kan limes inn igjen som hurtigkort.
+@router.get("/api/study/decks/{did}/export")
+def export_deck(did: int):
+    with db.conn() as c:
+        d = c.execute("SELECT title FROM decks WHERE id=?", (did,)).fetchone()
+        if not d:
+            raise HTTPException(404, "Stokken finnes ikke")
+        rows = c.execute("SELECT front, back FROM cards WHERE deck_id=? ORDER BY id", (did,)).fetchall()
+    body = "\n".join(f"{r['front']} = {r['back']}" for r in rows) + "\n"
+    name = __import__("urllib.parse").parse.quote((re.sub(r"[^\w -]+", "", d["title"])[:60].strip() or "stokk"))
+    return PlainTextResponse(body, media_type="text/plain; charset=utf-8",
+                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}.txt"})
 
 
 @router.get("/api/study/decks/{did}/cards")

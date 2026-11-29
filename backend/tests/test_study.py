@@ -209,3 +209,15 @@ def test_quick_deck_append_and_errors():
     assert r2.status_code == 201 and r2.json()["added"] == 1 and r2.json()["deck_id"] == did
     assert client.post("/api/study/decks/quick", json={"text": "ingen separator her"}).status_code == 422
     assert client.post("/api/study/decks/quick", json={"text": "x = y", "deck_id": 999999}).status_code == 404
+
+
+def test_export_deck_roundtrip():
+    r = client.post("/api/study/decks/quick", json={"title": "Eksport test", "text": "a = b\nc = d"})
+    did = r.json()["deck_id"]
+    r = client.get(f"/api/study/decks/{did}/export")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert r.text == "a = b\nc = d\n"
+    # innholdet kan limes rett inn som hurtigkort igjen
+    r2 = client.post("/api/study/decks/quick", json={"title": "Kopi", "text": r.text})
+    assert r2.status_code == 201 and r2.json()["added"] == 2
+    assert client.get("/api/study/decks/999999/export").status_code == 404
