@@ -96,9 +96,9 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
 }
 
 const FOCUS_KEY = "nexus.focus";
-type FocusState = { mode: "focus" | "break"; end: number | null; left: number; done: number; day: string };
+type FocusState = { mode: "focus" | "break" | "longbreak"; end: number | null; left: number; done: number; day: string };
 const day = () => new Date().toISOString().slice(0, 10);
-const LEN = { focus: 25 * 60, break: 5 * 60 };
+const LEN = { focus: 25 * 60, break: 5 * 60, longbreak: 15 * 60 };
 const loadFocus = (): FocusState => {
   try { const s = JSON.parse(localStorage.getItem(FOCUS_KEY) || ""); if (s && s.day === day()) return s; if (s) return { mode: "focus", end: null, left: LEN.focus, done: 0, day: day() }; } catch { /* ignore */ }
   return { mode: "focus", end: null, left: LEN.focus, done: 0, day: day() };
@@ -117,9 +117,10 @@ export function FocusCard() {
   const left = s.end == null ? s.left : Math.max(0, Math.round((s.end - Date.now()) / 1000));
   useEffect(() => {
     if (s.end != null && left === 0) {
-      const next = s.mode === "focus" ? "break" : "focus";
+      const done = s.done + (s.mode === "focus" ? 1 : 0);
+      const next = s.mode !== "focus" ? "focus" : done % 4 === 0 ? "longbreak" : "break";
       if (s.mode === "focus") schoolApi.logFocus(Math.round(LEN.focus / 60)).then(setStats).catch(() => {});
-      setS({ mode: next, end: null, left: LEN[next], done: s.done + (s.mode === "focus" ? 1 : 0), day: day() });
+      setS({ mode: next, end: null, left: LEN[next], done, day: day() });
     }
   }, [left, s]);
   const mm = String(Math.floor(left / 60)).padStart(2, "0"), ss = String(left % 60).padStart(2, "0");
@@ -128,7 +129,7 @@ export function FocusCard() {
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
       <div className="flex items-center gap-2 text-sm font-semibold"><Timer size={15} />Fokus<span className="ml-auto text-xs font-normal text-white/60">{stats ? `${stats.today_min} min i dag · ${stats.week_min} min denne uken${stats.streak > 1 ? ` · rekke ${stats.streak} dager` : ""}` : `${s.done} økt${s.done === 1 ? "" : "er"} i dag`}</span></div>
-      <div className="mt-3 flex items-end gap-3"><div className="text-4xl font-semibold tabular-nums">{mm}:{ss}</div><div className="pb-1 text-xs text-white/65">{s.mode === "focus" ? "lekser/arbeid (25 min)" : "pause (5 min)"}</div></div>
+      <div className="mt-3 flex items-end gap-3"><div className="text-4xl font-semibold tabular-nums">{mm}:{ss}</div><div className="pb-1 text-xs text-white/65">{s.mode === "focus" ? "lekser/arbeid (25 min)" : s.mode === "longbreak" ? "lang pause (15 min) - fortjent!" : "pause (5 min)"}</div></div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="sysbar h-full transition-all duration-700" style={{ width: pct + "%" }} /></div>
       <div className="mt-3 flex gap-2">
         <button className="btn-primary" onClick={() => setS(running ? { ...s, end: null, left } : { ...s, end: Date.now() + left * 1000 })}>{running ? "Pause" : left < total ? "Fortsett" : "Start"}</button>
