@@ -282,6 +282,31 @@ def add_card(did: int, b: CardIn):
     return {"id": i}
 
 
+# v2.9.0: Rediger kort + soek i kort paa tvers av stokker.
+@router.patch("/api/study/cards/{cid}")
+def edit_card(cid: int, b: CardIn):
+    with db.conn() as c:
+        cur = c.execute("UPDATE cards SET front=?, back=? WHERE id=?", (b.front.strip(), b.back.strip(), cid))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Kortet finnes ikke")
+    return {"ok": True}
+
+
+@router.get("/api/study/cards/search")
+def search_cards(q: str = "", limit: int = 20):
+    """Soek i front og back paa tvers av alle stokker. Tomt soek gir ingen treff."""
+    q = q.strip()
+    if not q:
+        return []
+    limit = max(1, min(limit, 50))
+    like = f"%{q.lower()}%"
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT c.id, c.front, c.back, d.title AS deck FROM cards c JOIN decks d ON d.id=c.deck_id "
+            "WHERE lower(c.front) LIKE ? OR lower(c.back) LIKE ? ORDER BY c.id DESC LIMIT ?", (like, like, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
 @router.delete("/api/study/cards/{cid}")
 def del_card(cid: int):
     with db.conn() as c:

@@ -221,3 +221,21 @@ def test_export_deck_roundtrip():
     r2 = client.post("/api/study/decks/quick", json={"title": "Kopi", "text": r.text})
     assert r2.status_code == 201 and r2.json()["added"] == 2
     assert client.get("/api/study/decks/999999/export").status_code == 404
+
+
+def test_edit_card_and_search():
+    r = client.post("/api/study/decks/quick", json={"title": "Redigering", "text": "gammelt spoersmaal = gammelt svar\nannet = svar"})
+    did = r.json()["deck_id"]
+    cards = client.get(f"/api/study/decks/{did}/cards").json()
+    cid = next(c["id"] for c in cards if c["front"] == "gammelt spoersmaal")
+    r = client.patch(f"/api/study/cards/{cid}", json={"front": "nytt spørsmål", "back": "nytt svar"})
+    assert r.status_code == 200
+    cards = client.get(f"/api/study/decks/{did}/cards").json()
+    c = next(c for c in cards if c["id"] == cid)
+    assert c["front"] == "nytt spørsmål" and c["back"] == "nytt svar"
+    assert client.patch("/api/study/cards/999999", json={"front": "a", "back": "b"}).status_code == 404
+    assert client.patch(f"/api/study/cards/{cid}", json={"front": "", "back": "b"}).status_code == 422
+    hits = client.get("/api/study/cards/search?q=NYTT").json()
+    assert any(h["id"] == cid and h["deck"] == "Redigering" for h in hits)
+    assert client.get("/api/study/cards/search?q=").json() == []
+    assert client.get("/api/study/cards/search?q=finnesikke123").json() == []

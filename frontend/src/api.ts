@@ -212,6 +212,7 @@ export const extrasApi = {
 };
 
 export type Deck = { id: number; title: string; total: number; due: number; learned: number };
+export type CardHit = { id: number; front: string; back: string; deck: string };
 export type Card = { id: number; deck_id: number; front: string; back: string; interval: number; reps: number };
 export const studyApi = {
   decks: () => j<Deck[]>("/api/study/decks"),
@@ -222,6 +223,8 @@ export const studyApi = {
   weak: (n = 10) => j<{ card_id: number; question: string; options: string[]; answer: number; deck: string; lapses: number }[]>(`/api/study/weak?n=${n}`),
   delDeck: (id: number) => j<{ ok: boolean }>("/api/study/decks/" + id, { method: "DELETE" }),
   quick: (b: { title?: string; text: string; deck_id?: number }) => j<{ deck_id: number; added: number }>("/api/study/decks/quick", { method: "POST", headers: J, body: JSON.stringify(b) }),
+  editCard: (id: number, front: string, back: string) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ front, back }) }),
+  searchCards: (q: string) => j<CardHit[]>("/api/study/cards/search?q=" + encodeURIComponent(q)),
   ask: async (model: string, q: string, onTok: (t: string) => void) => {
     const r = await fetch("/api/knowledge/ask", { method: "POST", headers: J, body: JSON.stringify({ model, q }) });
     if (!r.ok || !r.body) throw new Error(await r.text());

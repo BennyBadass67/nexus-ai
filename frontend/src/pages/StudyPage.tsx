@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { GraduationCap, PenLine, Sparkles, Trash2, Loader2, Copy, Check, RotateCcw, Layers, Swords, CalendarDays, Flame, Download } from "lucide-react";
-import { Card, Deck, Exam, studyApi, schoolApi, StudyStats } from "../api";
+import { GraduationCap, PenLine, Sparkles, Trash2, Loader2, Copy, Check, RotateCcw, Layers, Swords, CalendarDays, Flame, Download, Pencil, Search } from "lucide-react";
+import { Card, CardHit, Deck, Exam, studyApi, schoolApi, StudyStats } from "../api";
 import { useApp } from "../store";
 
 const ACTIONS: [string, string][] = [["summarize", "Oppsummer"], ["bullets", "Punkter"], ["fix", "Rett feil"], ["simplify", "Forenkle"], ["formal", "Formell tone"], ["to_en", "Til engelsk"], ["to_no", "Til norsk"], ["explain", "Forklar"], ["questions", "Lag spørsmål"]];
 const GRADES: [number, string, string][] = [[0, "Igjen", "10 min"], [1, "Vanskelig", ""], [2, "Bra", ""], [3, "Lett", ""]];
 const clean = (e: unknown) => String(e).replace(/^Error: /, "").replace(/^\d+ /, "").replace(/^\{"detail":"(.*)"\}$/, "$1");
+
+function CardRow({ card, onSave }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void> }) {
+  const [f, setF] = useState(card.front); const [bk, setBk] = useState(card.back); const [saving, setSaving] = useState(false);
+  const dirty = f !== card.front || bk !== card.back;
+  const field = "rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm outline-none focus:border-nx-blue/60";
+  return (
+    <div className="flex items-center gap-2">
+      <input className={`${field} min-w-0 flex-1`} value={f} maxLength={400} onChange={(e) => setF(e.target.value)} />
+      <input className={`${field} min-w-0 flex-1`} value={bk} maxLength={800} onChange={(e) => setBk(e.target.value)} />
+      <button className="btn-primary !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!dirty || !f.trim() || !bk.trim() || saving}
+        onClick={() => { setSaving(true); onSave(card, f.trim(), bk.trim()).finally(() => setSaving(false)); }}>{saving ? "…" : "Lagre"}</button>
+    </div>);
+}
 
 function Cards({ model }: { model: string }) {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -44,6 +57,18 @@ function Cards({ model }: { model: string }) {
   };
   const [study, setStudy] = useState<{ deck: Deck; queue: Card[]; i: number; flip: boolean; done: number } | null>(null);
   const [reverse, setReverse] = useState(false);
+  const [q, setQ] = useState(""); const [hits, setHits] = useState<CardHit[] | null>(null);
+  useEffect(() => { if (!q.trim()) { setHits(null); return; } const t = setTimeout(() => studyApi.searchCards(q).then(setHits).catch(() => setHits([])), 250); return () => clearTimeout(t); }, [q]);
+  const [editDeck, setEditDeck] = useState<{ deck: Deck; cards: Card[] } | null>(null);
+  const toggleEdit = (d: Deck) => {
+    if (editDeck?.deck.id === d.id) { setEditDeck(null); return; }
+    studyApi.cards(d.id).then((cs) => setEditDeck({ deck: d, cards: cs })).catch(() => {});
+  };
+  const saveCard = (c: Card, front: string, back: string) =>
+    studyApi.editCard(c.id, front, back).then(() => {
+      setEditDeck((e) => e ? { ...e, cards: e.cards.map((x) => x.id === c.id ? { ...x, front, back } : x) } : e);
+      load();
+    }).catch((e) => setErr(clean(e)));
   const load = () => studyApi.decks().then(setDecks).catch((e) => setErr(clean(e)));
   useEffect(() => { load(); }, []);
   const gen = async () => {
@@ -137,20 +162,41 @@ function Cards({ model }: { model: string }) {
             <button className="btn-primary" onClick={startWeak}>Start</button>
           </div>)}
         {decks.length > 0 && (
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50" />
+            <input className={`${field} w-full pl-9`} placeholder="Søk i alle kort…" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
+          </div>)}
+        {hits !== null && (
+          <div className="glass-soft animate-rise space-y-1.5 rounded-2xl p-3">
+            <div className="text-xs text-white/60">{hits.length === 0 ? "Ingen treff." : `${hits.length} treff:`}</div>
+            {hits.map((h) => (
+              <div key={h.id} className="rounded-xl bg-white/5 px-3 py-2 text-sm">
+                <div className="truncate font-medium">{h.front}</div>
+                <div className="truncate text-xs text-white/65">{h.back} · <span className="text-white/50">{h.deck}</span></div>
+              </div>))}
+          </div>)}
+        {hits === null && decks.length > 0 && (
           <label className="flex items-center gap-2 px-1 text-xs text-white/70">
             <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} className="h-3.5 w-3.5 accent-[rgb(var(--accent))]" />
             Omvendt øving: se svaret og gjett spørsmålet
           </label>)}
-        {decks.map((d) => (
+        {hits === null && decks.map((d) => (
           <div key={d.id} className="glass-soft group flex animate-rise items-center gap-3 rounded-2xl px-4 py-3">
             <Layers size={18} className="flex-none text-white/60" />
             <div className="min-w-0 flex-1"><div className="truncate font-medium">{d.title}</div>
               <div className="text-xs text-white/60">{d.total} kort · {d.due} å øve på · {d.learned} lært</div></div>
             <button className="glass-soft rounded-xl px-3 py-1.5 text-sm disabled:opacity-40" disabled={d.total < 3} title={d.total < 3 ? "Trenger minst 3 kort" : "Flervalgsquiz"} onClick={() => startQuiz(d)}>Quiz</button>
             <button className="btn-primary" disabled={!d.due} onClick={() => start(d)}>Øv ({d.due})</button>
+            <button title="Se og rediger kortene" onClick={() => toggleEdit(d)} className={`rounded-lg p-1.5 transition hover:bg-white/10 ${editDeck?.deck.id === d.id ? "bg-white/15 text-white/80" : "text-white/50 opacity-0 group-hover:opacity-100"}`}><Pencil size={14} /></button>
             <a href={`/api/study/decks/${d.id}/export`} download title="Last ned stokken som tekst" className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Download size={14} /></a>
             <button title="Slett stokken" onClick={() => confirm(`Slette «${d.title}» og alle kortene?`) && studyApi.delDeck(d.id).then(load)} className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Trash2 size={14} /></button>
           </div>))}
+        {editDeck && hits === null && (
+          <div className="glass-soft animate-rise space-y-2 rounded-2xl p-3">
+            <div className="flex items-center gap-2 text-xs text-white/60"><Pencil size={12} />Rediger kort i «{editDeck.deck.title}»<button className="ml-auto underline" onClick={() => setEditDeck(null)}>Lukk</button></div>
+            {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} />)}
+            {editDeck.cards.length === 0 && <div className="text-xs text-white/50">Ingen kort i stokken.</div>}
+          </div>)}
       </div>
     </div>
   );
