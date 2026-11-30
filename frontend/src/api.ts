@@ -225,6 +225,7 @@ export const studyApi = {
   quick: (b: { title?: string; text: string; deck_id?: number }) => j<{ deck_id: number; added: number }>("/api/study/decks/quick", { method: "POST", headers: J, body: JSON.stringify(b) }),
   editCard: (id: number, front: string, back: string) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ front, back }) }),
   searchCards: (q: string) => j<CardHit[]>("/api/study/cards/search?q=" + encodeURIComponent(q)),
+  delCard: (id: number) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "DELETE" }),
   ask: async (model: string, q: string, onTok: (t: string) => void) => {
     const r = await fetch("/api/knowledge/ask", { method: "POST", headers: J, body: JSON.stringify({ model, q }) });
     if (!r.ok || !r.body) throw new Error(await r.text());

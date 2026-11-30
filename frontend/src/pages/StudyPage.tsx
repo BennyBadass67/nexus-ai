@@ -7,7 +7,7 @@ const ACTIONS: [string, string][] = [["summarize", "Oppsummer"], ["bullets", "Pu
 const GRADES: [number, string, string][] = [[0, "Igjen", "10 min"], [1, "Vanskelig", ""], [2, "Bra", ""], [3, "Lett", ""]];
 const clean = (e: unknown) => String(e).replace(/^Error: /, "").replace(/^\d+ /, "").replace(/^\{"detail":"(.*)"\}$/, "$1");
 
-function CardRow({ card, onSave }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void> }) {
+function CardRow({ card, onSave, onDel }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void>; onDel: (c: Card) => void }) {
   const [f, setF] = useState(card.front); const [bk, setBk] = useState(card.back); const [saving, setSaving] = useState(false);
   const dirty = f !== card.front || bk !== card.back;
   const field = "rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm outline-none focus:border-nx-blue/60";
@@ -17,6 +17,7 @@ function CardRow({ card, onSave }: { card: Card; onSave: (c: Card, f: string, b:
       <input className={`${field} min-w-0 flex-1`} value={bk} maxLength={800} onChange={(e) => setBk(e.target.value)} />
       <button className="btn-primary !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!dirty || !f.trim() || !bk.trim() || saving}
         onClick={() => { setSaving(true); onSave(card, f.trim(), bk.trim()).finally(() => setSaving(false)); }}>{saving ? "…" : "Lagre"}</button>
+      <button title="Slett kortet" onClick={() => onDel(card)} className="rounded-lg p-1.5 text-white/50 transition hover:bg-white/10 hover:text-rose-500"><Trash2 size={13} /></button>
     </div>);
 }
 
@@ -64,6 +65,11 @@ function Cards({ model }: { model: string }) {
     if (editDeck?.deck.id === d.id) { setEditDeck(null); return; }
     studyApi.cards(d.id).then((cs) => setEditDeck({ deck: d, cards: cs })).catch(() => {});
   };
+  const delCard = (c: Card) =>
+    studyApi.delCard(c.id).then(() => {
+      setEditDeck((e) => e ? { ...e, cards: e.cards.filter((x) => x.id !== c.id) } : e);
+      load();
+    }).catch((e) => setErr(clean(e)));
   const saveCard = (c: Card, front: string, back: string) =>
     studyApi.editCard(c.id, front, back).then(() => {
       setEditDeck((e) => e ? { ...e, cards: e.cards.map((x) => x.id === c.id ? { ...x, front, back } : x) } : e);
@@ -194,7 +200,7 @@ function Cards({ model }: { model: string }) {
         {editDeck && hits === null && (
           <div className="glass-soft animate-rise space-y-2 rounded-2xl p-3">
             <div className="flex items-center gap-2 text-xs text-white/60"><Pencil size={12} />Rediger kort i «{editDeck.deck.title}»<button className="ml-auto underline" onClick={() => setEditDeck(null)}>Lukk</button></div>
-            {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} />)}
+            {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} onDel={delCard} />)}
             {editDeck.cards.length === 0 && <div className="text-xs text-white/50">Ingen kort i stokken.</div>}
           </div>)}
       </div>
