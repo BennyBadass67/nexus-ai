@@ -282,6 +282,20 @@ def add_card(did: int, b: CardIn):
     return {"id": i}
 
 
+# v2.10.0: Omdoep stokk.
+class DeckRename(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+@router.patch("/api/study/decks/{did}")
+def rename_deck(did: int, b: DeckRename):
+    with db.conn() as c:
+        cur = c.execute("UPDATE decks SET title=? WHERE id=?", (b.title.strip(), did))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Stokken finnes ikke")
+    return {"ok": True}
+
+
 # v2.9.0: Rediger kort + soek i kort paa tvers av stokker.
 @router.patch("/api/study/cards/{cid}")
 def edit_card(cid: int, b: CardIn):

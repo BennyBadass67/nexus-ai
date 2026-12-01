@@ -239,3 +239,14 @@ def test_edit_card_and_search():
     assert any(h["id"] == cid and h["deck"] == "Redigering" for h in hits)
     assert client.get("/api/study/cards/search?q=").json() == []
     assert client.get("/api/study/cards/search?q=finnesikke123").json() == []
+
+
+def test_rename_deck():
+    r = client.post("/api/study/decks/quick", json={"title": "Gammelt navn", "text": "a = b"})
+    did = r.json()["deck_id"]
+    r = client.patch(f"/api/study/decks/{did}", json={"title": "Nytt navn"})
+    assert r.status_code == 200
+    decks = client.get("/api/study/decks").json()
+    assert any(d["id"] == did and d["title"] == "Nytt navn" for d in decks)
+    assert client.patch(f"/api/study/decks/{did}", json={"title": ""}).status_code == 422
+    assert client.patch("/api/study/decks/999999", json={"title": "x"}).status_code == 404

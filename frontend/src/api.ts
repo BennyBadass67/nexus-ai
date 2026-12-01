@@ -226,6 +226,7 @@ export const studyApi = {
   editCard: (id: number, front: string, back: string) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ front, back }) }),
   searchCards: (q: string) => j<CardHit[]>("/api/study/cards/search?q=" + encodeURIComponent(q)),
   delCard: (id: number) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "DELETE" }),
+  renameDeck: (id: number, title: string) => j<{ ok: boolean }>("/api/study/decks/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ title }) }),
   ask: async (model: string, q: string, onTok: (t: string) => void) => {
     const r = await fetch("/api/knowledge/ask", { method: "POST", headers: J, body: JSON.stringify({ model, q }) });
     if (!r.ok || !r.body) throw new Error(await r.text());
