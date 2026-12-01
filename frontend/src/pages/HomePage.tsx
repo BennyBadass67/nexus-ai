@@ -1,5 +1,5 @@
 import CountUp from "../components/CountUp";
-import { SysMonCard, NotesCard, StudyCard, TodayCard, FocusCard, ExamsCard } from "../components/HomeWidgets";
+import { SysMonCard, NotesCard, StudyCard, TodayCard, FocusCard, ExamsCard, WeekCard } from "../components/HomeWidgets";
 import { useEffect, useState } from "react";
 import { MessageSquare, Cpu, Database, ArrowUpRight, Download, Zap, Brain, Users, Boxes, FolderOpen, Activity, Plus } from "lucide-react";
 import { api, Conv, memApi } from "../api";
@@ -90,6 +90,7 @@ export default function HomePage({ go }: { go: (p: string) => void }) {
         {stat(Brain, "Minner", mems === null ? "–" : String(mems), "fakta NEXUS husker om deg", 260)}
       </div>
       <TodayCard go={go} />
+      <WeekCard go={go} />
       <div className="grid gap-4 md:grid-cols-2"><SysMonCard /><NotesCard go={() => go("notes")} /></div>
       <FocusCard />
       <div className="grid gap-4 md:grid-cols-2"><StudyCard go={() => go("study")} /><ExamsCard /></div>

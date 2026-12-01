@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2 } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
-import { Deck, Exam, extrasApi, FocusStats, Note, schoolApi, studyApi, SysMon, Today, todayApi } from "../api";
+import { Deck, Exam, extrasApi, FocusStats, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
 import { CalendarCheck, Cloud, MessageSquare } from "lucide-react";
 
 const Bar = ({ pct, label, sub }: { pct: number | null; label: string; sub?: string }) => (
@@ -163,12 +163,13 @@ export function ExamsCard() {
   };
   const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
   const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `for ${-n} d siden` : `om ${n} dager`;
+  const clearPast = () => { Promise.all((exams ?? []).filter((e) => e.days_left < 0).map((e) => schoolApi.delExam(e.id))).then(load).catch(() => {}); };
   if (!exams) return null;
   const upcoming = exams.filter((e) => e.days_left >= 0);
   const next = upcoming[0];
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><Hourglass size={15} />Prøvenedtelling<span className="ml-auto text-xs font-normal text-white/60">{upcoming.length ? `${upcoming.length} kommende` : "ingen planlagt"}</span></div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><Hourglass size={15} />Prøvenedtelling{exams.some((e) => e.days_left < 0) && <button className="text-xs font-normal text-white/60 underline" onClick={clearPast}>Fjern gamle</button>}<span className="ml-auto text-xs font-normal text-white/60">{upcoming.length ? `${upcoming.length} kommende` : "ingen planlagt"}</span></div>
       {next && (
         <div className="mt-3 flex items-end gap-3">
           <div className={`text-4xl font-semibold tabular-nums ${next.days_left === 0 ? "text-rose-600" : next.days_left <= 2 ? "text-rose-600" : next.days_left <= 5 ? "text-amber-600" : ""}`}>{next.days_left === 0 ? "I dag" : next.days_left}</div>
@@ -189,5 +190,34 @@ export function ExamsCard() {
         <button className="btn-primary !px-3" onClick={add} disabled={!subj.trim() || !date} title="Legg til"><Plus size={15} /></button>
       </div>
       {err && <div className="mt-2 text-xs text-rose-700">{err}</div>}
+    </div>);
+}
+
+export function WeekCard({ go }: { go: (p: string) => void }) {
+  const [st, setSt] = useState<StudyStats | null>(null);
+  const [fo, setFo] = useState<FocusStats | null>(null);
+  const [ex, setEx] = useState<Exam[] | null>(null);
+  useEffect(() => {
+    schoolApi.stats().then(setSt).catch(() => {});
+    schoolApi.focusStats().then(setFo).catch(() => {});
+    schoolApi.exams().then((r) => setEx(r.exams.filter((e) => e.days_left >= 0 && e.days_left <= 7))).catch(() => {});
+  }, []);
+  if (!st && !fo && !ex) return null;
+  const reps = st ? st.last7.reduce((a, x) => a + x.n, 0) : 0;
+  const fmin = fo?.week_min ?? 0;
+  const soon = ex ?? [];
+  if (reps === 0 && fmin === 0 && soon.length === 0) return null;
+  const tile = (v: string, l: string, to: string) => (
+    <button key={l} onClick={() => go(to)} className="glass-soft flex min-h-[72px] flex-col rounded-2xl p-3.5 text-left transition hover:-translate-y-0.5 hover:brightness-105">
+      <div className="text-2xl font-semibold tabular-nums">{v}</div><div className="mt-auto text-xs text-white/65">{l}</div></button>);
+  return (
+    <div className="glass animate-rise rounded-[26px] p-5">
+      <div className="flex items-center gap-2 text-sm font-semibold"><TrendingUp size={15} />Uken din<span className="ml-auto text-xs font-normal text-white/60">siste 7 dager</span></div>
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        {tile(String(reps), reps === 1 ? "repetisjon" : "repetisjoner", "study")}
+        {tile(fmin >= 60 ? `${Math.floor(fmin / 60)} t ${fmin % 60} m` : `${fmin} m`, "fokusert", "home")}
+        {tile(String(soon.length), soon.length === 1 ? "prøve innen 7 dager" : "prøver innen 7 dager", "study")}
+      </div>
+      {soon.length > 0 && <div className="mt-3 truncate text-xs text-white/60">Neste: {soon.map((e) => `${e.subject} ${e.days_left === 0 ? "i dag" : e.days_left === 1 ? "i morgen" : `om ${e.days_left} d`}`).join(" · ")}</div>}
     </div>);
 }
