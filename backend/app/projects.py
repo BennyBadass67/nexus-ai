@@ -99,6 +99,7 @@ def today(date: str | None = None):
     with db.conn() as c:
         due_cards = c.execute("SELECT COUNT(*) FROM cards WHERE due<=?", (now,)).fetchone()[0]
         total_cards = c.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+        hw_rows = c.execute("SELECT id, subject, title, due FROM homework WHERE done=0 AND due<=? ORDER BY due LIMIT 5", (d,)).fetchall()
         last = c.execute("""SELECT v.id, v.title, v.updated_at, p.name AS project FROM conversations v
                             LEFT JOIN projects p ON p.id=v.project_id ORDER BY v.updated_at DESC LIMIT 1""").fetchone()
     quota = []
@@ -110,4 +111,5 @@ def today(date: str | None = None):
     return {"date": d, "tasks_open": len(notes),
             "tasks_overdue": [n for n in dated if n["due"] < d][:5], "tasks_today": [n for n in dated if n["due"] == d][:5],
             "tasks_next": [n for n in notes if n not in dated or n["due"] >= d][:3],
+            "homework": [{"id": r["id"], "subject": r["subject"], "title": r["title"], "due": r["due"], "late": r["due"] < d} for r in hw_rows],
             "cards_due": due_cards, "cards_total": total_cards, "quota": quota, "last_chat": dict(last) if last else None}

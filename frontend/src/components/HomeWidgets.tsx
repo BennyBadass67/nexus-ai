@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
-import { Deck, Exam, extrasApi, FocusStats, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
-import { CalendarCheck, Cloud, MessageSquare } from "lucide-react";
+import { Deck, Exam, extrasApi, FocusStats, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
+import { CalendarCheck, Cloud, MessageSquare, Sparkles } from "lucide-react";
 
 const Bar = ({ pct, label, sub }: { pct: number | null; label: string; sub?: string }) => (
   <div>
@@ -49,12 +49,13 @@ export function NotesCard({ go }: { go: () => void }) {
 
 export function StudyCard({ go }: { go: () => void }) {
   const [d, setD] = useState<Deck[] | null>(null);
-  useEffect(() => { studyApi.decks().then(setD).catch(() => setD([])); }, []);
+  const [st, setSt] = useState<StudyStats | null>(null);
+  useEffect(() => { studyApi.decks().then(setD).catch(() => setD([])); schoolApi.stats().then(setSt).catch(() => {}); }, []);
   if (!d) return null;
   const due = d.reduce((a, x) => a + x.due, 0);
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><GraduationCap size={15} />Studie<button className="ml-auto text-xs font-normal text-white/60 hover:underline" onClick={go}>Åpne</button></div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><GraduationCap size={15} />Studie{st && st.streak > 1 && <span className="flex items-center gap-1 text-xs font-normal text-amber-500"><Flame size={12} />{st.streak} dager på rad</span>}<button className="ml-auto text-xs font-normal text-white/60 hover:underline" onClick={go}>Åpne</button></div>
       {d.length === 0 ? <div className="mt-3 text-xs text-white/60">Lim inn pensum og få øvingskort laget lokalt.</div> :
         <div className="mt-3 flex items-end gap-3"><div className="text-3xl font-semibold tabular-nums">{due}</div><div className="pb-1 text-xs text-white/65">kort å øve på i dag, fordelt på {d.length} {d.length === 1 ? "stokk" : "stokker"}</div></div>}
       <button className="btn mt-3" onClick={go}>{due ? "Øv nå" : "Lag kort"}</button>
@@ -63,24 +64,28 @@ export function StudyCard({ go }: { go: () => void }) {
 
 export function TodayCard({ go }: { go: (p: string) => void }) {
   const [t, setT] = useState<Today | null>(null);
+  const [sug, setSug] = useState<string[]>([]);
   const load = () => todayApi.get().then(setT).catch(() => {});
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); schoolApi.tonight().then((r) => setSug(r.suggestions)).catch(() => {}); }, []);
   if (!t) return null;
   const hour = new Date().getHours();
   const hi = hour < 5 ? "God natt" : hour < 11 ? "God morgen" : hour < 17 ? "God dag" : "God kveld";
-  const list = [...t.tasks_overdue.map((n) => ({ n, tag: "forfalt" })), ...t.tasks_today.map((n) => ({ n, tag: "i dag" })), ...(t.tasks_overdue.length + t.tasks_today.length === 0 ? t.tasks_next.map((n) => ({ n, tag: "" })) : [])];
+  const hw = (t.homework ?? []).map((h) => ({ h, tag: h.late ? "forfalt" : "i dag" }));
+  const hwLate = hw.filter((x) => x.tag === "forfalt").length;
+  const list = [...t.tasks_overdue.map((n) => ({ n, tag: "forfalt" })), ...hw.filter((x) => x.tag === "forfalt"), ...t.tasks_today.map((n) => ({ n, tag: "i dag" })), ...hw.filter((x) => x.tag !== "forfalt"), ...(t.tasks_overdue.length + t.tasks_today.length + hw.length === 0 ? t.tasks_next.map((n) => ({ n, tag: "" })) : [])];
   const tile = "glass-soft flex min-h-[112px] flex-col rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:brightness-105 active:scale-[.98]";
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><CalendarCheck size={15} />I dag<span className="ml-1 font-normal text-white/60">{hi}. {t.tasks_overdue.length ? `${t.tasks_overdue.length} forfalt.` : t.tasks_open ? `${t.tasks_open} åpne oppgaver.` : "Ingen åpne oppgaver."}</span></div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><CalendarCheck size={15} />I dag<span className="ml-1 font-normal text-white/60">{hi}. {t.tasks_overdue.length + hwLate ? `${t.tasks_overdue.length + hwLate} forfalt.` : t.tasks_open + hw.length ? `${t.tasks_open + hw.length} åpne oppgaver.` : "Ingen åpne oppgaver."}</span></div>
       <div className="mt-3 grid gap-3 md:grid-cols-4">
         <div className={tile + " cursor-default"}>
           <div className="text-xs text-white/65">Oppgaver</div>
           <div className="mt-1.5 space-y-1">
             {list.length === 0 && <div className="text-xs text-white/60">Ingenting haster.</div>}
-            {list.slice(0, 3).map(({ n, tag }) => (
-              <button key={n.id} className="flex w-full items-center gap-1.5 text-left text-xs" onClick={async () => { await extrasApi.patchNote(n.id, { done: true }); load(); }} title="Merk som ferdig">
-                <span className="grid h-3.5 w-3.5 flex-none place-items-center rounded border border-white/40" /><span className="truncate">{n.text}</span>{tag && <span className="ml-auto flex-none rounded-full bg-white/15 px-1.5 text-[10px]">{tag}</span>}</button>))}
+            {list.slice(0, 3).map((it) => (
+              <button key={"n" in it ? "n" + it.n.id : "h" + it.h.id} className="flex w-full items-center gap-1.5 text-left text-xs" title="Merk som ferdig"
+                onClick={async () => { if ("n" in it) await extrasApi.patchNote(it.n.id, { done: true }); else await schoolApi.patchHomework(it.h.id, true); load(); }}>
+                <span className="grid h-3.5 w-3.5 flex-none place-items-center rounded border border-white/40" /><span className="truncate">{"n" in it ? it.n.text : `${it.h.subject}: ${it.h.title}`}</span>{it.tag && <span className="ml-auto flex-none rounded-full bg-white/15 px-1.5 text-[10px]">{it.tag}</span>}</button>))}
           </div>
         </div>
         <button className={tile} onClick={() => go("study")}><div className="text-xs text-white/65">Øvingskort</div>
@@ -92,6 +97,7 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
         <button className={tile} onClick={() => go("assistant")}><div className="flex items-center gap-1 text-xs text-white/65"><MessageSquare size={12} />Fortsett</div>
           {t.last_chat ? <><div className="mt-1.5 line-clamp-2 text-sm font-medium">{t.last_chat.title}</div>{t.last_chat.project && <div className="mt-auto text-xs text-white/65">Prosjekt: {t.last_chat.project}</div>}</> : <div className="mt-2 text-xs text-white/60">Start din første samtale.</div>}</button>
       </div>
+      {sug.length > 0 && <div className="mt-3 flex items-start gap-2 rounded-2xl glass-soft px-3.5 py-2.5 text-xs text-white/75"><Sparkles size={13} className="mt-0.5 flex-none text-nx-blue" /><span><span className="font-medium text-white/90">I kveld: </span>{sug.join(" ")}</span></div>}
     </div>);
 }
 
@@ -193,20 +199,68 @@ export function ExamsCard() {
     </div>);
 }
 
+export function HomeworkCard() {
+  const [hw, setHw] = useState<Homework[] | null>(null);
+  const [subj, setSubj] = useState(""); const [title, setTitle] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
+  const load = () => schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
+  useEffect(() => { load(); }, []);
+  const add = () => {
+    if (!subj.trim() || !title.trim() || !date) return;
+    schoolApi.addHomework(subj.trim(), title.trim(), date).then(() => { setSubj(""); setTitle(""); setDate(""); setErr(""); load(); })
+      .catch((e) => { try { setErr(JSON.parse(String(e.message).replace(/^\d+ /, ""))?.detail || "Kunne ikke lagre."); } catch { setErr("Kunne ikke lagre."); } });
+  };
+  const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
+  const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `forfalt for ${-n} d siden` : `om ${n} dager`;
+  const clearDone = () => { Promise.all((hw ?? []).filter((h) => h.done).map((h) => schoolApi.delHomework(h.id))).then(load).catch(() => {}); };
+  if (!hw) return null;
+  const open = hw.filter((h) => !h.done), done = hw.filter((h) => h.done);
+  const row = (h: Homework) => (
+    <div key={h.id} className={`flex items-center gap-2.5 text-sm ${h.done ? "text-white/40 line-through" : ""}`}>
+      <button title={h.done ? "Merk som ikke ferdig" : "Merk som ferdig"} onClick={() => schoolApi.patchHomework(h.id, !h.done).then(load)}
+        className={`grid h-5 w-5 flex-none place-items-center rounded-full border transition ${h.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-white/45 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white"}`}>
+        <Check size={11} strokeWidth={3} className={h.done ? "" : "opacity-0 hover:opacity-100"} /></button>
+      <span className="truncate"><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
+      {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
+      <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
+    </div>);
+  return (
+    <div className="glass animate-rise rounded-[26px] p-5">
+      <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}<span className="ml-auto text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
+      <div className="mt-3 space-y-1.5">
+        {open.slice(0, 5).map(row)}
+        {open.length > 5 && <div className="text-xs text-white/55">+ {open.length - 5} til</div>}
+        {open.length === 0 && <div className="text-xs text-white/60">Ingen lekser lagt inn. Legg inn neste lekse med frist under.</div>}
+        {done.slice(0, 2).map(row)}
+      </div>
+      <div className="mt-3 space-y-2">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={200} placeholder="Ny lekse, f.eks. Side 40-42" className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
+        <div className="flex gap-2">
+          <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
+          <button className="btn-primary !px-3" onClick={add} disabled={!subj.trim() || !title.trim() || !date} title="Legg til"><Plus size={15} /></button>
+        </div>
+      </div>
+      {err && <div className="mt-2 text-xs text-rose-700">{err}</div>}
+    </div>);
+}
+
 export function WeekCard({ go }: { go: (p: string) => void }) {
   const [st, setSt] = useState<StudyStats | null>(null);
   const [fo, setFo] = useState<FocusStats | null>(null);
   const [ex, setEx] = useState<Exam[] | null>(null);
+  const [hw, setHw] = useState<number | null>(null);
   useEffect(() => {
     schoolApi.stats().then(setSt).catch(() => {});
     schoolApi.focusStats().then(setFo).catch(() => {});
     schoolApi.exams().then((r) => setEx(r.exams.filter((e) => e.days_left >= 0 && e.days_left <= 7))).catch(() => {});
+    schoolApi.homework().then((r) => setHw(r.homework.filter((h) => !h.done && h.days_left >= 0 && h.days_left <= 7).length)).catch(() => {});
   }, []);
-  if (!st && !fo && !ex) return null;
+  if (!st && !fo && !ex && hw === null) return null;
   const reps = st ? st.last7.reduce((a, x) => a + x.n, 0) : 0;
   const fmin = fo?.week_min ?? 0;
   const soon = ex ?? [];
-  if (reps === 0 && fmin === 0 && soon.length === 0) return null;
+  const hwc = hw ?? 0;
+  if (reps === 0 && fmin === 0 && soon.length === 0 && hwc === 0) return null;
   const tile = (v: string, l: string, to: string) => (
     <button key={l} onClick={() => go(to)} className="glass-soft flex min-h-[72px] flex-col rounded-2xl p-3.5 text-left transition hover:-translate-y-0.5 hover:brightness-105">
       <div className="text-2xl font-semibold tabular-nums">{v}</div><div className="mt-auto text-xs text-white/65">{l}</div></button>);
@@ -218,6 +272,6 @@ export function WeekCard({ go }: { go: (p: string) => void }) {
         {tile(fmin >= 60 ? `${Math.floor(fmin / 60)} t ${fmin % 60} m` : `${fmin} m`, "fokusert", "home")}
         {tile(String(soon.length), soon.length === 1 ? "prøve innen 7 dager" : "prøver innen 7 dager", "study")}
       </div>
-      {soon.length > 0 && <div className="mt-3 truncate text-xs text-white/60">Neste: {soon.map((e) => `${e.subject} ${e.days_left === 0 ? "i dag" : e.days_left === 1 ? "i morgen" : `om ${e.days_left} d`}`).join(" · ")}</div>}
+      {(soon.length > 0 || hwc > 0) && <div className="mt-3 truncate text-xs text-white/60">{soon.length > 0 && <>Neste: {soon.map((e) => `${e.subject} ${e.days_left === 0 ? "i dag" : e.days_left === 1 ? "i morgen" : `om ${e.days_left} d`}`).join(" · ")}</>}{soon.length > 0 && hwc > 0 && " · "}{hwc > 0 && `${hwc} ${hwc === 1 ? "lekse" : "lekser"} innen 7 dager`}</div>}
     </div>);
 }

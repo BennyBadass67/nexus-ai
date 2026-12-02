@@ -271,12 +271,13 @@ export const projectsApi = {
   assign: (cid: number, project_id: number | null) => j(`/api/conversations/${cid}/project`, { method: "PUT", headers: J, body: JSON.stringify({ project_id }) }),
 };
 
-export type Today = { date: string; tasks_open: number; tasks_overdue: Note[]; tasks_today: Note[]; tasks_next: Note[]; cards_due: number; cards_total: number;
+export type Today = { date: string; tasks_open: number; tasks_overdue: Note[]; tasks_today: Note[]; tasks_next: Note[]; homework: { id: number; subject: string; title: string; due: string; late: boolean }[]; cards_due: number; cards_total: number;
   quota: { id: string; label: string; remaining: number; limit: number; unit: string; pct: number }[]; last_chat: { id: number; title: string; updated_at: number; project: string | null } | null };
 export const todayApi = { get: () => { const d = new Date(); const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return j<Today>("/api/today?date=" + ds); } };
 
 export type StudyStats = { today: number; streak: number; last7: { day: string; n: number }[]; total: number; good_pct_7d: number | null };
 export type Exam = { id: number; subject: string; date: string; days_left: number };
+export type Homework = { id: number; subject: string; title: string; due: string; done: boolean; days_left: number };
 export type FocusStats = { today_sessions: number; today_min: number; streak: number; last7: { day: string; min: number }[]; week_min: number; total_sessions: number; total_min: number };
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 export const schoolApi = {
@@ -286,6 +287,11 @@ export const schoolApi = {
   exams: () => j<{ exams: Exam[] }>("/api/school/exams?date=" + localDay()),
   addExam: (subject: string, date: string) => j<Exam>("/api/school/exams", { method: "POST", headers: J, body: JSON.stringify({ subject, date }) }),
   delExam: (id: number) => j<{ ok: boolean }>("/api/school/exams/" + id, { method: "DELETE" }),
+  homework: () => j<{ homework: Homework[] }>("/api/school/homework?date=" + localDay()),
+  addHomework: (subject: string, title: string, due: string) => j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due }) }),
+  patchHomework: (id: number, done: boolean) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ done }) }),
+  delHomework: (id: number) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" }),
+  tonight: () => j<{ suggestions: string[] }>("/api/school/tonight?date=" + localDay()),
   focusStats: () => j<FocusStats>("/api/school/focus/stats?date=" + localDay()),
   logFocus: (minutes: number) => j<FocusStats>("/api/school/focus", { method: "POST", headers: J, body: JSON.stringify({ minutes }) }),
 };

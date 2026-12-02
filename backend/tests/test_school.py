@@ -111,3 +111,66 @@ def test_focus_log_and_stats():
     assert s["streak"] >= 1 and len(s["last7"]) == 7
     assert client.post("/api/school/focus", json={"minutes": 0}).status_code == 422
     assert client.post("/api/school/focus", json={"minutes": 300}).status_code == 422
+
+
+def test_homework_crud_days_left_and_sorting():
+    base = client.get("/api/school/homework?date=2026-12-02").json()["homework"]
+    n0 = len(base)
+    r = client.post("/api/school/homework", json={"subject": "Matte", "title": "Side 40-42", "due": "2026-12-05"})
+    assert r.status_code == 201 and r.json()["title"] == "Side 40-42" and r.json()["done"] is False
+    hid = r.json()["id"]
+    client.post("/api/school/homework", json={"subject": "Norsk", "title": "Les kapittel 3", "due": "2026-12-03"})
+    client.post("/api/school/homework", json={"subject": "Engelsk", "title": "Write essay", "due": "2026-11-30"})
+    hw = client.get("/api/school/homework?date=2026-12-02").json()["homework"]
+    assert len(hw) == n0 + 3
+    new = {h["title"]: h for h in hw if h["title"] in ("Side 40-42", "Les kapittel 3", "Write essay")}
+    assert new["Side 40-42"]["days_left"] == 3 and new["Les kapittel 3"]["days_left"] == 1 and new["Write essay"]["days_left"] == -2
+    open_hw = [h for h in hw if not h["done"]]
+    assert [h["due"] for h in open_hw] == sorted(h["due"] for h in open_hw)     # åpne: nærmeste frist først
+    r = client.patch(f"/api/school/homework/{hid}", json={"done": True})
+    assert r.status_code == 200
+    hw2 = client.get("/api/school/homework?date=2026-12-02").json()["homework"]
+    row = next(h for h in hw2 if h["id"] == hid)
+    assert row["done"] is True
+    assert hw2.index(row) > max((i for i, h in enumerate(hw2) if not h["done"]), default=-1)   # ferdige sist
+    r = client.patch(f"/api/school/homework/{hid}", json={"done": False})
+    assert next(h for h in client.get("/api/school/homework?date=2026-12-02").json()["homework"] if h["id"] == hid)["done"] is False
+    assert client.patch(f"/api/school/homework/{hid + 9999}", json={"done": True}).status_code == 404
+    r = client.delete(f"/api/school/homework/{hid}")
+    assert r.status_code == 200
+    assert len(client.get("/api/school/homework?date=2026-12-02").json()["homework"]) == n0 + 2
+    assert client.delete(f"/api/school/homework/{hid}").status_code == 404
+
+
+def test_homework_validation():
+    assert client.post("/api/school/homework", json={"subject": "", "title": "x", "due": "2026-12-05"}).status_code == 422
+    assert client.post("/api/school/homework", json={"subject": "Matte", "title": "", "due": "2026-12-05"}).status_code == 422
+    assert client.post("/api/school/homework", json={"subject": "Matte", "title": "x", "due": "5.12.2026"}).status_code == 422
+    assert client.post("/api/school/homework", json={"subject": "Matte", "title": "x", "due": "2026-02-30"}).status_code == 422
+    r = client.post("/api/school/homework", json={"subject": "Historie", "title": "Kildeanalyse", "due": "2027-02-10"})
+    assert r.status_code == 201
+    dup = client.post("/api/school/homework", json={"subject": "historie", "title": "kildeanalyse", "due": "2027-02-10"})
+    assert dup.status_code == 409
+    # samme lekse på ny dato er lov, og samme dato etter at den er ferdig er lov
+    assert client.post("/api/school/homework", json={"subject": "Historie", "title": "Kildeanalyse", "due": "2027-02-11"}).status_code == 201
+
+
+def test_tonight_suggestions():
+    with db.conn() as c:                       # isolert utgangspunkt
+        c.execute("DELETE FROM homework"); c.execute("DELETE FROM exams"); c.execute("DELETE FROM cards"); c.execute("DELETE FROM reviewlog")
+    # tomt: ingenting haster
+    r = client.get("/api/school/tonight?date=2030-06-10").json()["suggestions"]
+    assert len(r) == 1 and "Ingenting haster" in r[0]
+    # prove i morgen trumfer alt
+    client.post("/api/school/exams", json={"subject": "Kjemi", "date": "2030-06-11"})
+    r = client.get("/api/school/tonight?date=2030-06-10").json()["suggestions"]
+    assert "Prøve i Kjemi i morgen" in r[0]
+    # forfalt lekse nevnes
+    client.post("/api/school/homework", json={"subject": "Matte", "title": "Side 99", "due": "2030-06-09"})
+    r = client.get("/api/school/tonight?date=2030-06-10").json()["suggestions"]
+    assert any("forfalt lekse" in s and "Matte" in s for s in r)
+    # maks to forslag
+    assert len(r) <= 2
+    # fremtidig prove (mer enn 1 dag) gir ikke proveforslag
+    r = client.get("/api/school/tonight?date=2030-06-05").json()["suggestions"]
+    assert not any("Prøve i Kjemi" in s for s in r)

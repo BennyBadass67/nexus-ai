@@ -37,3 +37,19 @@ def test_tasks_cards_quota_and_last_chat():
     assert r["last_chat"]["project"] == "P"
     assert client.get("/api/today?date=junk").json()["date"] != "junk"
     client.put("/api/cloud/providers/cloudflare", json={"enabled": False})
+
+
+def test_today_includes_homework_due():
+    r = client.post("/api/school/homework", json={"subject": "Matte", "title": "Side 50", "due": "2026-12-02"})
+    assert r.status_code == 201
+    hid = r.json()["id"]
+    client.post("/api/school/homework", json={"subject": "Norsk", "title": "Forfalt lekse", "due": "2026-11-29"})
+    client.post("/api/school/homework", json={"subject": "Fremtid", "title": "Langt frem", "due": "2027-01-10"})
+    t = client.get("/api/today?date=2026-12-02").json()
+    hw = {h["title"]: h for h in t["homework"]}
+    assert "Side 50" in hw and hw["Side 50"]["late"] is False and hw["Side 50"]["subject"] == "Matte"
+    assert "Forfalt lekse" in hw and hw["Forfalt lekse"]["late"] is True
+    assert "Langt frem" not in hw                                  # fremtidige lekser hører ikke hjemme i dag
+    client.patch(f"/api/school/homework/{hid}", json={"done": True})
+    t2 = client.get("/api/today?date=2026-12-02").json()
+    assert "Side 50" not in {h["title"] for h in t2["homework"]}    # ferdige lekser skjules

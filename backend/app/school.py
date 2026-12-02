@@ -210,3 +210,109 @@ def log_focus(b: FocusIn):
 def get_focus_stats(date: str | None = None):
     today = date if date and DATE_RE.fullmatch(date) else local_day()
     return focus_stats(today)
+
+
+# v2.11.0: Lekseliste - lekser med fag og frist. Kan krysses av, og ferdige kan ryddes bort.
+with db.conn() as _c:
+    _c.executescript("""CREATE TABLE IF NOT EXISTS homework (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL, title TEXT NOT NULL, due TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, done_at REAL);
+                        CREATE INDEX IF NOT EXISTS homework_due ON homework(due);""")
+
+
+class HomeworkIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=60)
+    title: str = Field(min_length=1, max_length=200)
+    due: str
+
+
+class HomeworkPatch(BaseModel):
+    done: bool
+
+
+def _hw_row(r, today: _date) -> dict:
+    return {"id": r["id"], "subject": r["subject"], "title": r["title"], "due": r["due"],
+            "done": bool(r["done"]), "days_left": (_d(r["due"]) - today).days}
+
+
+@router.get("/api/school/homework")
+def list_homework(date: str | None = None):
+    """Alle lekser: apne forst (naermeste frist forst), deretter ferdige."""
+    today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
+    with db.conn() as c:
+        rows = c.execute("SELECT id, subject, title, due, done FROM homework ORDER BY done, due, id").fetchall()
+    return {"homework": [_hw_row(r, today) for r in rows]}
+
+
+@router.post("/api/school/homework", status_code=201)
+def add_homework(b: HomeworkIn):
+    if not DATE_RE.fullmatch(b.due):
+        raise HTTPException(422, "Fristen maa vaere paa formen AAAA-MM-DD.")
+    try:
+        _d(b.due)
+    except ValueError:
+        raise HTTPException(422, "Datoen finnes ikke.")
+    import time
+    with db.conn() as c:
+        dup = c.execute("SELECT id FROM homework WHERE lower(subject)=lower(?) AND lower(title)=lower(?) AND due=? AND done=0",
+                        (b.subject.strip(), b.title.strip(), b.due)).fetchone()
+        if dup:
+            raise HTTPException(409, "Denne leksen er allerede lagt inn.")
+        hid = c.execute("INSERT INTO homework(subject,title,due,created_at) VALUES(?,?,?,?)",
+                        (b.subject.strip(), b.title.strip(), b.due, time.time())).lastrowid
+    return {"id": hid, "subject": b.subject.strip(), "title": b.title.strip(), "due": b.due, "done": False}
+
+
+@router.patch("/api/school/homework/{hid}")
+def patch_homework(hid: int, b: HomeworkPatch):
+    import time
+    with db.conn() as c:
+        cur = c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Leksen finnes ikke")
+    return {"ok": True}
+
+
+@router.delete("/api/school/homework/{hid}")
+def del_homework(hid: int):
+    with db.conn() as c:
+        cur = c.execute("DELETE FROM homework WHERE id=?", (hid,))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Leksen finnes ikke")
+    return {"ok": True}
+
+
+# v2.11.0: "I kveld" - et lite forslag til hva som er smartest aa gjore na, bygget paa prover, lekser, kort og rekke.
+@router.get("/api/school/tonight")
+def tonight(date: str | None = None):
+    today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
+    ds = today.strftime("%Y-%m-%d")
+    import time
+    with db.conn() as c:
+        exams = c.execute("SELECT subject, exam_date FROM exams WHERE exam_date>=? ORDER BY exam_date LIMIT 3", (ds,)).fetchall()
+        hw = c.execute("SELECT subject, title, due FROM homework WHERE done=0 ORDER BY due").fetchall()
+        due_cards = c.execute("SELECT COUNT(*) FROM cards WHERE due<=?", (time.time(),)).fetchone()[0]
+        top_deck = c.execute("SELECT d.title AS title, COUNT(*) AS n FROM cards k JOIN decks d ON d.id=k.deck_id WHERE k.due<=? GROUP BY d.id ORDER BY n DESC LIMIT 1", (time.time(),)).fetchone()
+        today_reps = c.execute("SELECT COUNT(*) FROM reviewlog WHERE day=?", (ds,)).fetchone()[0]
+    sug: list[str] = []
+    soon = [e for e in exams if (_d(e["exam_date"]) - today).days <= 1]
+    if soon:
+        e = soon[0]
+        sug.append(f"Prøve i {e['subject']} {'i dag' if _d(e['exam_date']) == today else 'i morgen'} - repasser det viktigste nå.")
+    late = [h for h in hw if h["due"] < ds]
+    if late:
+        if len(late) == 1:
+            sug.append(f"Én forfalt lekse venter - ta {late[0]['subject']}: {late[0]['title']}.")
+        else:
+            sug.append(f"{len(late)} forfalte lekser venter - ta {late[0]['subject']}: {late[0]['title']} først.")
+    elif hw:
+        dleft = (_d(hw[0]["due"]) - today).days
+        if dleft <= 1:
+            sug.append(f"Lekse i {hw[0]['subject']} til {'i dag' if dleft == 0 else 'i morgen'}: {hw[0]['title']}.")
+    if due_cards and top_deck:
+        sug.append(f"Øv {due_cards} kort - flest venter i «{top_deck['title']}».")
+    if not sug:
+        st = stats(ds)
+        if st["streak"] > 0 and today_reps == 0:
+            sug.append(f"Hold rekken på {st['streak']} dager i live - én runde med kort er nok.")
+        else:
+            sug.append("Ingenting haster. Kanskje en fokusøkt på 25 minutter?")
+    return {"suggestions": sug[:2]}
