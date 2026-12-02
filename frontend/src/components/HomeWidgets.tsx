@@ -4,6 +4,7 @@ import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
 import { Deck, Exam, extrasApi, FocusStats, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
 import { CalendarCheck, Cloud, MessageSquare, Sparkles } from "lucide-react";
+import SubjectDot from "./SubjectDot";
 
 const Bar = ({ pct, label, sub }: { pct: number | null; label: string; sub?: string }) => (
   <div>
@@ -85,7 +86,7 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
             {list.slice(0, 3).map((it) => (
               <button key={"n" in it ? "n" + it.n.id : "h" + it.h.id} className="flex w-full items-center gap-1.5 text-left text-xs" title="Merk som ferdig"
                 onClick={async () => { if ("n" in it) await extrasApi.patchNote(it.n.id, { done: true }); else await schoolApi.patchHomework(it.h.id, true); load(); }}>
-                <span className="grid h-3.5 w-3.5 flex-none place-items-center rounded border border-white/40" /><span className="truncate">{"n" in it ? it.n.text : `${it.h.subject}: ${it.h.title}`}</span>{it.tag && <span className="ml-auto flex-none rounded-full bg-white/15 px-1.5 text-[10px]">{it.tag}</span>}</button>))}
+                <span className="grid h-3.5 w-3.5 flex-none place-items-center rounded border border-white/40" /><span className="flex min-w-0 items-center gap-1.5">{"n" in it ? <span className="truncate">{it.n.text}</span> : <><SubjectDot subject={it.h.subject} /><span className="truncate">{it.h.subject}: {it.h.title}</span></>}</span>{it.tag && <span className="ml-auto flex-none rounded-full bg-white/15 px-1.5 text-[10px]">{it.tag}</span>}</button>))}
           </div>
         </div>
         <button className={tile} onClick={() => go("study")}><div className="text-xs text-white/65">Øvingskort</div>
@@ -179,11 +180,12 @@ export function ExamsCard() {
       {next && (
         <div className="mt-3 flex items-end gap-3">
           <div className={`text-4xl font-semibold tabular-nums ${next.days_left === 0 ? "text-rose-600" : next.days_left <= 2 ? "text-rose-600" : next.days_left <= 5 ? "text-amber-600" : ""}`}>{next.days_left === 0 ? "I dag" : next.days_left}</div>
-          <div className="pb-1 text-xs text-white/65">{next.days_left === 0 ? `${next.subject} er i dag. Lykke til!` : next.days_left === 1 ? `dag til ${next.subject}` : `dager til ${next.subject} (${fmt(next.date)})`}</div>
+          <div className="flex items-center gap-1.5 pb-1 text-xs text-white/65"><SubjectDot subject={next.subject} />{next.days_left === 0 ? `${next.subject} er i dag. Lykke til!` : next.days_left === 1 ? `dag til ${next.subject}` : `dager til ${next.subject} (${fmt(next.date)})`}</div>
         </div>)}
       <div className="mt-3 space-y-1.5">
         {exams.slice(next ? 1 : 0, 4).map((e) => (
           <div key={e.id} className={`flex items-center gap-2.5 text-sm ${e.days_left < 0 ? "text-white/40" : ""}`}>
+            <SubjectDot subject={e.subject} />
             <span className="truncate">{e.subject}</span>
             <span className="ml-auto flex-none text-xs text-white/55">{fmt(e.date)} · {when(e.days_left)}</span>
             <button title="Fjern" className="flex-none text-white/40 transition hover:text-rose-600" onClick={() => schoolApi.delExam(e.id).then(load)}><Trash2 size={13} /></button>
@@ -219,6 +221,7 @@ export function HomeworkCard() {
       <button title={h.done ? "Merk som ikke ferdig" : "Merk som ferdig"} onClick={() => schoolApi.patchHomework(h.id, !h.done).then(load)}
         className={`grid h-5 w-5 flex-none place-items-center rounded-full border transition ${h.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-white/45 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white"}`}>
         <Check size={11} strokeWidth={3} className={h.done ? "" : "opacity-0 hover:opacity-100"} /></button>
+      <SubjectDot subject={h.subject} />
       <span className="truncate"><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
       {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
