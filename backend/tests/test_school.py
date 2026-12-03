@@ -174,3 +174,33 @@ def test_tonight_suggestions():
     # fremtidig prove (mer enn 1 dag) gir ikke proveforslag
     r = client.get("/api/school/tonight?date=2030-06-05").json()["suggestions"]
     assert not any("Prøve i Kjemi" in s for s in r)
+
+
+def test_grades_crud_and_summary():
+    with db.conn() as c:
+        c.execute("DELETE FROM grades"); c.execute("DELETE FROM exams")
+    r = client.post("/api/school/exams", json={"subject": "Matte", "date": "2026-12-01"})
+    eid = r.json()["id"]
+    r = client.post("/api/school/grades", json={"grade": 5, "exam_id": eid})
+    assert r.status_code == 201 and r.json()["subject"] == "Matte" and r.json()["grade"] == 5
+    gid = r.json()["id"]
+    assert client.post("/api/school/grades", json={"grade": 4, "exam_id": eid}).status_code == 409   # en karakter per prove
+    assert client.post("/api/school/grades", json={"grade": 4, "exam_id": 99999}).status_code == 404
+    client.post("/api/school/grades", json={"subject": "Matte", "grade": 4, "note": "Muntlig"})
+    client.post("/api/school/grades", json={"subject": "norsk", "grade": 6})
+    g = client.get("/api/school/grades").json()
+    assert len(g["grades"]) == 3
+    s = {x["subject"].lower(): x for x in g["summary"]}
+    assert s["matte"]["avg"] == 4.5 and s["matte"]["count"] == 2 and s["matte"]["latest"] == 4
+    assert s["norsk"]["avg"] == 6.0 and s["norsk"]["count"] == 1
+    r = client.delete(f"/api/school/grades/{gid}")
+    assert r.status_code == 200
+    g2 = client.get("/api/school/grades").json()
+    assert len(g2["grades"]) == 2 and {x["subject"].lower() for x in g2["summary"]} == {"matte", "norsk"}
+    assert client.delete(f"/api/school/grades/{gid}").status_code == 404
+
+
+def test_grades_validation():
+    assert client.post("/api/school/grades", json={"subject": "Matte", "grade": 0}).status_code == 422
+    assert client.post("/api/school/grades", json={"subject": "Matte", "grade": 7}).status_code == 422
+    assert client.post("/api/school/grades", json={"grade": 4}).status_code == 422                    # verken fag eller prove

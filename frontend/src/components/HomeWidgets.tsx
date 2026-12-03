@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
-import { Deck, Exam, extrasApi, FocusStats, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
+import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
 import { CalendarCheck, Cloud, MessageSquare, Sparkles } from "lucide-react";
 import SubjectDot from "./SubjectDot";
 
@@ -186,9 +186,16 @@ export function FocusCard() {
 
 export function ExamsCard() {
   const [exams, setExams] = useState<Exam[] | null>(null);
+  const [gr, setGr] = useState<{ grades: Grade[]; summary: GradeSummary[] } | null>(null);
+  const [grading, setGrading] = useState<number | null>(null);
   const [subj, setSubj] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
-  const load = () => schoolApi.exams().then((r) => setExams(r.exams)).catch(() => setExams([]));
+  const load = () => {
+    schoolApi.exams().then((r) => setExams(r.exams)).catch(() => setExams([]));
+    schoolApi.grades().then(setGr).catch(() => {});
+  };
   useEffect(() => { load(); }, []);
+  const gradeFor = (eid: number) => gr?.grades.find((g) => g.exam_id === eid)?.grade;
+  const setGrade = (eid: number, g: number) => schoolApi.addGrade(g, eid).then(() => { setGrading(null); load(); }).catch(() => setGrading(null));
   const add = () => {
     if (!subj.trim() || !date) return;
     schoolApi.addExam(subj.trim(), date).then(() => { setSubj(""); setDate(""); setErr(""); load(); })
@@ -214,10 +221,20 @@ export function ExamsCard() {
             <SubjectDot subject={e.subject} />
             <span className="truncate">{e.subject}</span>
             <span className="ml-auto flex-none text-xs text-white/55">{fmt(e.date)} · {when(e.days_left)}</span>
+            {e.days_left < 0 && (gradeFor(e.id) ? (
+              <span className="flex-none rounded-full bg-emerald-600/25 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Karakter {gradeFor(e.id)}</span>
+            ) : grading === e.id ? (
+              <span className="flex flex-none gap-0.5">{[1, 2, 3, 4, 5, 6].map((g) => (
+                <button key={g} className="rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] transition hover:bg-white/25" onClick={() => setGrade(e.id, g)}>{g}</button>))}</span>
+            ) : (
+              <button className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/60 transition hover:bg-white/20" onClick={() => setGrading(e.id)}>+ karakter</button>
+            ))}
             <button title="Fjern" className="flex-none text-white/40 transition hover:text-rose-600" onClick={() => schoolApi.delExam(e.id).then(load)}><Trash2 size={13} /></button>
           </div>))}
         {exams.length === 0 && <div className="text-xs text-white/60">Legg inn neste prøve, så teller NEXUS ned for deg.</div>}
       </div>
+      {gr && gr.summary.length > 0 && (
+        <div className="mt-3 border-t border-white/10 pt-2.5 text-xs text-white/65">Snitt: {gr.summary.map((s) => `${s.subject} ${s.avg.toFixed(1).replace(".", ",")}`).join(" · ")}</div>)}
       <div className="mt-3 flex gap-2">
         <input value={subj} onChange={(e) => setSubj(e.target.value)} maxLength={60} placeholder="Fag, f.eks. Matte" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />

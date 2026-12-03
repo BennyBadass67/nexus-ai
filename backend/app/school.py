@@ -316,3 +316,60 @@ def tonight(date: str | None = None):
         else:
             sug.append("Ingenting haster. Kanskje en fokusøkt på 25 minutter?")
     return {"suggestions": sug[:2]}
+
+
+# v2.12.0: Karakterlogg - karakterer (1-6) per fag, kan knyttes til en avholdt prove.
+with db.conn() as _c:
+    _c.executescript("""CREATE TABLE IF NOT EXISTS grades (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL, grade INTEGER NOT NULL, exam_id INTEGER, note TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL);""")
+
+
+class GradeIn(BaseModel):
+    subject: str = Field(default="", max_length=60)
+    grade: int = Field(ge=1, le=6)
+    exam_id: int | None = None
+    note: str = Field(default="", max_length=200)
+
+
+@router.get("/api/school/grades")
+def list_grades():
+    with db.conn() as c:
+        rows = c.execute("SELECT id, subject, grade, exam_id, note, created_at FROM grades ORDER BY created_at DESC").fetchall()
+    by: dict[str, list[int]] = {}
+    names: dict[str, str] = {}
+    for r in rows:
+        k = r["subject"].lower()
+        by.setdefault(k, []).append(r["grade"])
+        names.setdefault(k, r["subject"])
+    summary = sorted(
+        ({"subject": names[k], "avg": round(sum(v) / len(v), 1), "count": len(v), "latest": v[0]} for k, v in by.items()),
+        key=lambda x: x["subject"].lower())
+    return {"grades": [dict(r) for r in rows], "summary": summary}
+
+
+@router.post("/api/school/grades", status_code=201)
+def add_grade(b: GradeIn):
+    import time
+    with db.conn() as c:
+        if b.exam_id is not None:
+            ex = c.execute("SELECT id, subject FROM exams WHERE id=?", (b.exam_id,)).fetchone()
+            if not ex:
+                raise HTTPException(404, "Proven finnes ikke")
+            if c.execute("SELECT id FROM grades WHERE exam_id=?", (b.exam_id,)).fetchone():
+                raise HTTPException(409, "Denne proven har allerede en karakter.")
+            subject = ex["subject"]
+        else:
+            if not b.subject.strip():
+                raise HTTPException(422, "Fag maa oppgis.")
+            subject = b.subject.strip()
+        gid = c.execute("INSERT INTO grades(subject,grade,exam_id,note,created_at) VALUES(?,?,?,?,?)",
+                        (subject, b.grade, b.exam_id, b.note.strip(), time.time())).lastrowid
+    return {"id": gid, "subject": subject, "grade": b.grade, "exam_id": b.exam_id, "note": b.note.strip()}
+
+
+@router.delete("/api/school/grades/{gid}")
+def del_grade(gid: int):
+    with db.conn() as c:
+        cur = c.execute("DELETE FROM grades WHERE id=?", (gid,))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Karakteren finnes ikke")
+    return {"ok": True}
