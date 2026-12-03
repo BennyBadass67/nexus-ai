@@ -226,17 +226,33 @@ function Cards({ model }: { model: string }) {
   );
 }
 
+const RGOALS: [string, string][] = [["off", "Av"], ["10", "10"], ["20", "20"], ["30", "30"]];
+
 function StatsStrip() {
+  const { prefs, setPrefs } = useApp();
   const [s, setS] = useState<StudyStats | null>(null);
   useEffect(() => { schoolApi.stats().then(setS).catch(() => {}); }, []);
   if (!s) return null;
   const mx = Math.max(1, ...s.last7.map((x) => x.n));
+  const goal = prefs.review_goal === "off" ? 0 : +prefs.review_goal;
   return (
     <div className="glass-soft mb-3 flex animate-rise flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl px-4 py-3 text-sm">
       <div className="flex items-center gap-2"><Flame size={16} /><b className="text-lg tabular-nums">{s.streak}</b><span className="text-white/70">{s.streak === 1 ? "dag på rad" : "dager på rad"}</span></div>
       <div><b className="tabular-nums">{s.today}</b> <span className="text-white/70">repetisjoner i dag</span></div>
       {s.good_pct_7d != null && <div><b className="tabular-nums">{s.good_pct_7d} %</b> <span className="text-white/70">riktig siste 7 dager</span></div>}
-      <div className="ml-auto flex h-8 items-end gap-1" title="Repetisjoner siste 7 dager">{s.last7.map((x) => <div key={x.day} title={`${x.day}: ${x.n}`} className="sysbar w-2.5 rounded-sm transition-all duration-700" style={{ height: Math.max(3, (x.n / mx) * 30) + "px", opacity: x.n ? 1 : 0.25 }} />)}</div>
+      <div className="ml-auto flex items-center gap-4">
+        <div className="flex items-center gap-2 text-xs text-white/65">Dagsmål
+          <span className="flex gap-1">{RGOALS.map(([v, l]) => (
+            <button key={v} onClick={() => setPrefs({ review_goal: v as typeof prefs.review_goal })}
+              className={`rounded-full px-2 py-0.5 transition ${prefs.review_goal === v ? "bg-nx-blue/30 ring-1 ring-nx-blue/70" : "bg-white/10 hover:bg-white/20"}`}>{l}</button>))}</span>
+        </div>
+        {goal > 0 && (
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/15"><div className={`h-full rounded-full transition-all duration-700 ${s.today >= goal ? "bg-emerald-500" : "sysbar"}`} style={{ width: `${Math.min(100, (s.today / goal) * 100)}%` }} /></div>
+            <span className="text-xs tabular-nums text-white/65">{s.today}/{goal}{s.today >= goal ? " ✓" : ""}</span>
+          </div>)}
+        <div className="flex h-8 items-end gap-1" title="Repetisjoner siste 7 dager">{s.last7.map((x) => <div key={x.day} title={`${x.day}: ${x.n}`} className="sysbar w-2.5 rounded-sm transition-all duration-700" style={{ height: Math.max(3, (x.n / mx) * 30) + "px", opacity: x.n ? 1 : 0.25 }} />)}</div>
+      </div>
     </div>);
 }
 

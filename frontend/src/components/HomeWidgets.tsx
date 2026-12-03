@@ -113,6 +113,24 @@ const loadFocus = (): FocusState => {
 
 const GOALS: [string, string][] = [["off", "Av"], ["120", "2 t"], ["300", "5 t"], ["600", "10 t"]];
 
+// v2.12.0: kort klokkelyd naar en fokusokt eller pause er ferdig (WebAudio, ingen lydfil).
+let actx: AudioContext | null = null;
+function chime() {
+  try {
+    actx = actx || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume().catch(() => {});
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      const o = actx!.createOscillator(), g = actx!.createGain(), t0 = actx!.currentTime + i * 0.16;
+      o.frequency.value = f; o.type = "sine";
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
+      o.connect(g).connect(actx!.destination);
+      o.start(t0); o.stop(t0 + 0.45);
+    });
+  } catch { /* lyd ikke tilgjengelig */ }
+}
+
 export function FocusCard() {
   const { prefs, setPrefs } = useApp();
   const [s, setS] = useState<FocusState>(loadFocus);
@@ -124,6 +142,7 @@ export function FocusCard() {
   const left = s.end == null ? s.left : Math.max(0, Math.round((s.end - Date.now()) / 1000));
   useEffect(() => {
     if (s.end != null && left === 0) {
+      chime();
       const done = s.done + (s.mode === "focus" ? 1 : 0);
       const next = s.mode !== "focus" ? "focus" : done % 4 === 0 ? "longbreak" : "break";
       if (s.mode === "focus") schoolApi.logFocus(Math.round(LEN.focus / 60)).then(setStats).catch(() => {});
@@ -143,6 +162,13 @@ export function FocusCard() {
         <button className="btn" onClick={() => setS({ ...s, end: null, left: total })}>Nullstill</button>
         <button className="btn" onClick={() => { const n = s.mode === "focus" ? "break" : "focus"; setS({ ...s, mode: n, end: null, left: LEN[n] }); }}>{s.mode === "focus" ? "Hopp til pause" : "Hopp til fokus"}</button>
       </div>
+      {stats && (
+        <div className="mt-3 flex h-9 items-end gap-1.5" title="Fokusminutter siste 7 dager">
+          {stats.last7.map((x) => {
+            const mx = Math.max(1, ...stats.last7.map((y) => y.min));
+            return <div key={x.day} title={`${x.day}: ${x.min} min`} className="sysbar flex-1 rounded-sm transition-all duration-700" style={{ height: Math.max(3, (x.min / mx) * 34) + "px", opacity: x.min ? 1 : 0.25 }} />;
+          })}
+        </div>)}
       <div className="mt-3 border-t border-white/10 pt-3">
         <div className="flex items-center gap-2 text-xs text-white/65">Ukemål
           <span className="ml-auto flex gap-1">{GOALS.map(([v, l]) => (
