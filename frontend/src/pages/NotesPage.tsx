@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
-import { Check, Plus, Trash2, StickyNote, FileText, Bot } from "lucide-react";
-import { extrasApi, Note, Tpl } from "../api";
+import { Check, Plus, Trash2, StickyNote, FileText, Bot, Layers } from "lucide-react";
+import { extrasApi, Note, Tpl, studyApi } from "../api";
+import { useApp } from "../store";
 
 export default function NotesPage() {
+  const { model } = useApp();
+  const [info, setInfo] = useState(""); const [busyId, setBusyId] = useState<number | null>(null);
+  const toCards = async (n: Note) => { setBusyId(n.id); setInfo(""); setErr(""); try { const r = await studyApi.generate({ model, note_id: n.id, title: n.text.slice(0, 40), n: 6 }); setInfo(`${r.added} kort lagt i stokken under Studie.`); } catch (e) { setErr(String(e).replace(/^Error: \d+ /, "")); } finally { setBusyId(null); } };
   const [tab, setTab] = useState<"notes" | "tpl">("notes");
   const [notes, setNotes] = useState<Note[]>([]); const [tpls, setTpls] = useState<Tpl[]>([]);
   const [text, setText] = useState(""); const [due, setDue] = useState(""); const [tt, setTt] = useState(""); const [tb, setTb] = useState(""); const [err, setErr] = useState("");
@@ -22,6 +26,7 @@ export default function NotesPage() {
         </div>
       </div>
       {err && <div className="mt-2 text-sm text-rose-300">{err}</div>}
+      {info && <div className="mt-2 text-sm text-emerald-300">{info}</div>}
       {tab === "notes" ? (
         <div className="mt-4 flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap gap-2">
@@ -38,6 +43,7 @@ export default function NotesPage() {
                 <div className={`min-w-0 flex-1 text-sm ${n.done ? "line-through opacity-80" : ""}`}>{n.text}
                   {n.due && <span className="ml-2 rounded-full bg-white/12 px-2 py-0.5 text-[11px]">frist {n.due}</span>}
                   {n.source === "agent" && <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-white/55"><Bot size={11} />lagt til av agenten</span>}</div>
+                <button onClick={() => toCards(n)} disabled={!model || busyId === n.id || n.text.length < 40} title={n.text.length < 40 ? "Notatet er for kort til å lage kort" : "Lag øvingskort av notatet"} className="rounded-lg p-1.5 text-white/50 opacity-0 transition hover:bg-white/10 hover:text-white disabled:opacity-30 group-hover:opacity-100"><Layers size={14} /></button>
                 <button onClick={() => extrasApi.delNote(n.id).then(load)} title="Slett" className="rounded-lg p-1.5 text-white/50 opacity-0 transition hover:bg-white/10 hover:text-white group-hover:opacity-100"><Trash2 size={14} /></button>
               </div>))}
           </div>

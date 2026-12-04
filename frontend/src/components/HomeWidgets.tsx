@@ -105,10 +105,10 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
 const FOCUS_KEY = "nexus.focus";
 type FocusState = { mode: "focus" | "break" | "longbreak"; end: number | null; left: number; done: number; day: string };
 const day = () => new Date().toISOString().slice(0, 10);
-const LEN = { focus: 25 * 60, break: 5 * 60, longbreak: 15 * 60 };
-const loadFocus = (): FocusState => {
-  try { const s = JSON.parse(localStorage.getItem(FOCUS_KEY) || ""); if (s && s.day === day()) return s; if (s) return { mode: "focus", end: null, left: LEN.focus, done: 0, day: day() }; } catch { /* ignore */ }
-  return { mode: "focus", end: null, left: LEN.focus, done: 0, day: day() };
+const BREAK_LEN = 5 * 60, LONGBREAK_LEN = 15 * 60;
+const loadFocus = (flen: number): FocusState => {
+  try { const s = JSON.parse(localStorage.getItem(FOCUS_KEY) || ""); if (s && s.day === day()) return s; } catch { /* ignore */ }
+  return { mode: "focus", end: null, left: flen, done: 0, day: day() };
 };
 
 const GOALS: [string, string][] = [["off", "Av"], ["120", "2 t"], ["300", "5 t"], ["600", "10 t"]];
@@ -133,7 +133,8 @@ function chime() {
 
 export function FocusCard() {
   const { prefs, setPrefs } = useApp();
-  const [s, setS] = useState<FocusState>(loadFocus);
+  const LEN = { focus: (+prefs.focus_len) * 60, break: BREAK_LEN, longbreak: LONGBREAK_LEN };
+  const [s, setS] = useState<FocusState>(() => loadFocus((+prefs.focus_len) * 60));
   const [stats, setStats] = useState<FocusStats | null>(null);
   const [, tick] = useState(0);
   useEffect(() => { schoolApi.focusStats().then(setStats).catch(() => {}); }, []);
@@ -155,12 +156,18 @@ export function FocusCard() {
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
       <div className="flex items-center gap-2 text-sm font-semibold"><Timer size={15} />Fokus<span className="ml-auto text-xs font-normal text-white/60">{stats ? `${stats.today_min} min i dag · ${stats.week_min} min denne uken${stats.streak > 1 ? ` · rekke ${stats.streak} dager` : ""}` : `${s.done} økt${s.done === 1 ? "" : "er"} i dag`}</span></div>
-      <div className="mt-3 flex items-end gap-3"><div className="text-4xl font-semibold tabular-nums">{mm}:{ss}</div><div className="pb-1 text-xs text-white/65">{s.mode === "focus" ? "lekser/arbeid (25 min)" : s.mode === "longbreak" ? "lang pause (15 min) - fortjent!" : "pause (5 min)"}</div></div>
+      <div className="mt-3 flex items-end gap-3"><div className="text-4xl font-semibold tabular-nums">{mm}:{ss}</div><div className="pb-1 text-xs text-white/65">{s.mode === "focus" ? `lekser/arbeid (${prefs.focus_len} min)` : s.mode === "longbreak" ? "lang pause (15 min) - fortjent!" : "pause (5 min)"}</div></div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="sysbar h-full transition-all duration-700" style={{ width: pct + "%" }} /></div>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className="btn-primary" onClick={() => setS(running ? { ...s, end: null, left } : { ...s, end: Date.now() + left * 1000 })}>{running ? "Pause" : left < total ? "Fortsett" : "Start"}</button>
         <button className="btn" onClick={() => setS({ ...s, end: null, left: total })}>Nullstill</button>
         <button className="btn" onClick={() => { const n = s.mode === "focus" ? "break" : "focus"; setS({ ...s, mode: n, end: null, left: LEN[n] }); }}>{s.mode === "focus" ? "Hopp til pause" : "Hopp til fokus"}</button>
+        <span className="ml-auto flex items-center gap-1 text-xs text-white/65">Øktlengde
+          {(["15", "25", "45"] as const).map((v) => (
+            <button key={v} disabled={running} title={running ? "Stopp økta før du endrer lengden" : `${v} minutter`}
+              onClick={() => { setPrefs({ focus_len: v }); if (!running && s.mode === "focus") setS({ ...s, left: +v * 60 }); }}
+              className={`rounded-full px-2 py-0.5 transition disabled:opacity-40 ${prefs.focus_len === v ? "bg-nx-blue/30 ring-1 ring-nx-blue/70" : "bg-white/10 hover:bg-white/20"}`}>{v}</button>))}
+        </span>
       </div>
       {stats && (
         <div className="mt-3 flex h-9 items-end gap-1.5" title="Fokusminutter siste 7 dager">

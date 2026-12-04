@@ -57,3 +57,10 @@ def test_review_goal_pref(client):
     r = c.put("/api/settings", json={"review_goal": "20"})
     assert r.status_code == 200 and r.json()["review_goal"] == "20"
     assert c.put("/api/settings", json={"review_goal": "15"}).status_code == 422
+
+
+def test_focus_len_pref(client):
+    c, _ = client
+    r = c.put("/api/settings", json={"focus_len": "45"})
+    assert r.status_code == 200 and r.json()["focus_len"] == "45"
+    assert c.put("/api/settings", json={"focus_len": "30"}).status_code == 422
