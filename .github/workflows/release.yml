@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.13.0: Velg øktlengde i Fokus (15/25/45 min) og lag øvingskort direkte fra et notat."
+          releaseBody: "2.14.0: Ukentlige lekser, kopier ukeplan som tekst og en visuell ukeplan på Hjem."
           releaseDraft: false
           prerelease: false
