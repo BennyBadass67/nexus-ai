@@ -213,15 +213,19 @@ def get_focus_stats(date: str | None = None):
 
 
 # v2.11.0: Lekseliste - lekser med fag og frist. Kan krysses av, og ferdige kan ryddes bort.
+# v2.14.0: repeat_weekly - en lekse kan gjenta seg selv hver uke (ny kopi med frist +7 dager naar den hukes av).
 with db.conn() as _c:
     _c.executescript("""CREATE TABLE IF NOT EXISTS homework (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL, title TEXT NOT NULL, due TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, done_at REAL);
                         CREATE INDEX IF NOT EXISTS homework_due ON homework(due);""")
+    if "repeat_weekly" not in {r["name"] for r in _c.execute("PRAGMA table_info(homework)").fetchall()}:
+        _c.execute("ALTER TABLE homework ADD COLUMN repeat_weekly INTEGER NOT NULL DEFAULT 0")
 
 
 class HomeworkIn(BaseModel):
     subject: str = Field(min_length=1, max_length=60)
     title: str = Field(min_length=1, max_length=200)
     due: str
+    repeat_weekly: bool = False
 
 
 class HomeworkPatch(BaseModel):
@@ -230,7 +234,7 @@ class HomeworkPatch(BaseModel):
 
 def _hw_row(r, today: _date) -> dict:
     return {"id": r["id"], "subject": r["subject"], "title": r["title"], "due": r["due"],
-            "done": bool(r["done"]), "days_left": (_d(r["due"]) - today).days}
+            "done": bool(r["done"]), "repeat_weekly": bool(r["repeat_weekly"]), "days_left": (_d(r["due"]) - today).days}
 
 
 @router.get("/api/school/homework")
@@ -238,7 +242,7 @@ def list_homework(date: str | None = None):
     """Alle lekser: apne forst (naermeste frist forst), deretter ferdige."""
     today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
     with db.conn() as c:
-        rows = c.execute("SELECT id, subject, title, due, done FROM homework ORDER BY done, due, id").fetchall()
+        rows = c.execute("SELECT id, subject, title, due, done, repeat_weekly FROM homework ORDER BY done, due, id").fetchall()
     return {"homework": [_hw_row(r, today) for r in rows]}
 
 
@@ -256,19 +260,27 @@ def add_homework(b: HomeworkIn):
                         (b.subject.strip(), b.title.strip(), b.due)).fetchone()
         if dup:
             raise HTTPException(409, "Denne leksen er allerede lagt inn.")
-        hid = c.execute("INSERT INTO homework(subject,title,due,created_at) VALUES(?,?,?,?)",
-                        (b.subject.strip(), b.title.strip(), b.due, time.time())).lastrowid
-    return {"id": hid, "subject": b.subject.strip(), "title": b.title.strip(), "due": b.due, "done": False}
+        hid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,?)",
+                        (b.subject.strip(), b.title.strip(), b.due, time.time(), 1 if b.repeat_weekly else 0)).lastrowid
+    return {"id": hid, "subject": b.subject.strip(), "title": b.title.strip(), "due": b.due, "done": False, "repeat_weekly": b.repeat_weekly}
 
 
 @router.patch("/api/school/homework/{hid}")
 def patch_homework(hid: int, b: HomeworkPatch):
     import time
+    nxt = None
     with db.conn() as c:
         cur = c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
+        if cur.rowcount and b.done:
+            row = c.execute("SELECT subject, title, due, repeat_weekly FROM homework WHERE id=?", (hid,)).fetchone()
+            if row and row["repeat_weekly"]:
+                nd = (_d(row["due"]) + timedelta(days=7)).strftime("%Y-%m-%d")
+                nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,1)",
+                                (row["subject"], row["title"], nd, time.time())).lastrowid
+                nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True}
     if cur.rowcount == 0:
         raise HTTPException(404, "Leksen finnes ikke")
-    return {"ok": True}
+    return {"ok": True, "next": nxt}
 
 
 @router.delete("/api/school/homework/{hid}")
@@ -278,6 +290,63 @@ def del_homework(hid: int):
     if cur.rowcount == 0:
         raise HTTPException(404, "Leksen finnes ikke")
     return {"ok": True}
+
+
+# v2.14.0: Ukeplan som ren tekst - ment til aa kopieres og limes inn i en melding eller skrives ut.
+from fastapi.responses import PlainTextResponse
+
+_UKEDAGER = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
+_MND = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
+
+
+def _fmt_d(d: _date) -> str:
+    return f"{d.day}. {_MND[d.month - 1]}"
+
+
+@router.get("/api/school/export", response_class=PlainTextResponse)
+def export_week(date: str | None = None):
+    """Denne uka (man-søn) som tekst: forfalte lekser, lekser og prøver dag for dag, og hva som ble gjort."""
+    today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
+    mon = today - timedelta(days=today.weekday())
+    sun = mon + timedelta(days=6)
+    mon_s, sun_s = mon.strftime("%Y-%m-%d"), sun.strftime("%Y-%m-%d")
+    t0 = datetime.combine(mon, datetime.min.time()).timestamp()
+    t1 = datetime.combine(sun + timedelta(days=1), datetime.min.time()).timestamp()
+    with db.conn() as c:
+        hw_open = c.execute("SELECT subject, title, due FROM homework WHERE done=0 AND due<=?", (sun_s,)).fetchall()
+        ex = c.execute("SELECT subject, exam_date FROM exams WHERE exam_date BETWEEN ? AND ? ORDER BY exam_date", (mon_s, sun_s)).fetchall()
+        n_done = c.execute("SELECT COUNT(*) FROM homework WHERE done=1 AND done_at>=? AND done_at<?", (t0, t1)).fetchone()[0]
+    overdue = [r for r in hw_open if r["due"] < mon_s]
+    by_day: dict[str, dict] = {}
+    for r in hw_open:
+        if mon_s <= r["due"] <= sun_s:
+            by_day.setdefault(r["due"], {"hw": [], "ex": []})["hw"].append(r)
+    for r in ex:
+        by_day.setdefault(r["exam_date"], {"hw": [], "ex": []})["ex"].append(r)
+    lines = [f"Ukeplan for uke {mon.isocalendar().week} ({_fmt_d(mon)} - {_fmt_d(sun)})", ""]
+    if overdue:
+        lines.append("Forfalt:")
+        for r in sorted(overdue, key=lambda x: x["due"]):
+            lines.append(f"- {r['subject']}: {r['title']} (frist var {_fmt_d(_d(r['due']))})")
+        lines.append("")
+    for i in range(7):
+        d = mon + timedelta(days=i)
+        ds = d.strftime("%Y-%m-%d")
+        lines.append(f"{_UKEDAGER[i]} {_fmt_d(d)}{' (i dag)' if d == today else ''}")
+        ent = by_day.get(ds)
+        if not ent:
+            lines.append("  (ingenting)")
+        else:
+            for r in ent["ex"]:
+                lines.append(f"  PRØVE: {r['subject']}")
+            for r in sorted(ent["hw"], key=lambda x: (x["subject"].lower(), x["title"].lower())):
+                lines.append(f"  Lekse: {r['subject']} - {r['title']}")
+        lines.append("")
+    if n_done:
+        lines.append(f"Gjort denne uka: {n_done} {'lekse' if n_done == 1 else 'lekser'} ferdig.")
+    else:
+        lines.append("Ingen lekser gjort ferdig denne uka ennå.")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 # v2.11.0: "I kveld" - et lite forslag til hva som er smartest aa gjore na, bygget paa prover, lekser, kort og rekke.

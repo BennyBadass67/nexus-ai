@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
 import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
@@ -254,12 +254,20 @@ export function ExamsCard() {
 export function HomeworkCard() {
   const [hw, setHw] = useState<Homework[] | null>(null);
   const [subj, setSubj] = useState(""); const [title, setTitle] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
+  const [rep, setRep] = useState(false); const [copied, setCopied] = useState(false);
   const load = () => schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
   useEffect(() => { load(); }, []);
   const add = () => {
     if (!subj.trim() || !title.trim() || !date) return;
-    schoolApi.addHomework(subj.trim(), title.trim(), date).then(() => { setSubj(""); setTitle(""); setDate(""); setErr(""); load(); })
+    schoolApi.addHomework(subj.trim(), title.trim(), date, rep).then(() => { setSubj(""); setTitle(""); setDate(""); setRep(false); setErr(""); load(); })
       .catch((e) => { try { setErr(JSON.parse(String(e.message).replace(/^\d+ /, ""))?.detail || "Kunne ikke lagre."); } catch { setErr("Kunne ikke lagre."); } });
+  };
+  const copyWeek = async () => {
+    try {
+      const txt = await schoolApi.exportWeek();
+      try { await navigator.clipboard.writeText(txt); } catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+      setCopied(true); setTimeout(() => setCopied(false), 1800);
+    } catch { /* ignorer */ }
   };
   const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
   const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `forfalt for ${-n} d siden` : `om ${n} dager`;
@@ -273,12 +281,15 @@ export function HomeworkCard() {
         <Check size={11} strokeWidth={3} className={h.done ? "" : "opacity-0 hover:opacity-100"} /></button>
       <SubjectDot subject={h.subject} />
       <span className="truncate"><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
+      {h.repeat_weekly && <Repeat size={12} className="flex-none text-white/45" aria-label="Gjentas hver uke" />}
       {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
     </div>);
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}<span className="ml-auto text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}
+        <button title="Kopier ukeplan (lekser og prøver denne uka)" onClick={copyWeek} className="ml-auto flex items-center gap-1 text-xs font-normal text-white/60 transition hover:text-white">{copied ? <><Check size={12} className="text-emerald-600" />Kopiert!</> : <><ClipboardCopy size={12} />Ukeplan</>}</button>
+        <span className="text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
       <div className="mt-3 space-y-1.5">
         {open.slice(0, 5).map(row)}
         {open.length > 5 && <div className="text-xs text-white/55">+ {open.length - 5} til</div>}
@@ -290,6 +301,7 @@ export function HomeworkCard() {
         <div className="flex gap-2">
           <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
+          <button title="Gjentas hver uke" onClick={() => setRep(!rep)} className={`flex-none rounded-xl border px-2.5 transition ${rep ? "border-nx-blue bg-nx-blue/20 text-nx-blue" : "border-white/10 bg-white/5 text-white/45 hover:text-white"}`}><Repeat size={15} /></button>
           <button className="btn-primary !px-3" onClick={add} disabled={!subj.trim() || !title.trim() || !date} title="Legg til"><Plus size={15} /></button>
         </div>
       </div>

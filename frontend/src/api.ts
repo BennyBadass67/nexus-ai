@@ -277,7 +277,7 @@ export const todayApi = { get: () => { const d = new Date(); const ds = `${d.get
 
 export type StudyStats = { today: number; streak: number; last7: { day: string; n: number }[]; total: number; good_pct_7d: number | null };
 export type Exam = { id: number; subject: string; date: string; days_left: number };
-export type Homework = { id: number; subject: string; title: string; due: string; done: boolean; days_left: number };
+export type Homework = { id: number; subject: string; title: string; due: string; done: boolean; repeat_weekly: boolean; days_left: number };
 export type Grade = { id: number; subject: string; grade: number; exam_id: number | null; note: string; created_at: number };
 export type GradeSummary = { subject: string; avg: number; count: number; latest: number };
 export type FocusStats = { today_sessions: number; today_min: number; streak: number; last7: { day: string; min: number }[]; week_min: number; total_sessions: number; total_min: number };
@@ -290,8 +290,9 @@ export const schoolApi = {
   addExam: (subject: string, date: string) => j<Exam>("/api/school/exams", { method: "POST", headers: J, body: JSON.stringify({ subject, date }) }),
   delExam: (id: number) => j<{ ok: boolean }>("/api/school/exams/" + id, { method: "DELETE" }),
   homework: () => j<{ homework: Homework[] }>("/api/school/homework?date=" + localDay()),
-  addHomework: (subject: string, title: string, due: string) => j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due }) }),
-  patchHomework: (id: number, done: boolean) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ done }) }),
+  addHomework: (subject: string, title: string, due: string, repeatWeekly = false) => j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due, repeat_weekly: repeatWeekly }) }),
+  patchHomework: (id: number, done: boolean) => j<{ ok: boolean; next: Homework | null }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ done }) }),
+  exportWeek: async () => { const r = await fetch("/api/school/export?date=" + localDay()); if (!r.ok) throw new Error(String(r.status)); return r.text(); },
   delHomework: (id: number) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" }),
   grades: () => j<{ grades: Grade[]; summary: GradeSummary[] }>("/api/school/grades"),
   addGrade: (grade: number, examId: number | null, subject = "") => j<Grade>("/api/school/grades", { method: "POST", headers: J, body: JSON.stringify({ grade, exam_id: examId, subject }) }),

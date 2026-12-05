@@ -204,3 +204,59 @@ def test_grades_validation():
     assert client.post("/api/school/grades", json={"subject": "Matte", "grade": 0}).status_code == 422
     assert client.post("/api/school/grades", json={"subject": "Matte", "grade": 7}).status_code == 422
     assert client.post("/api/school/grades", json={"grade": 4}).status_code == 422                    # verken fag eller prove
+
+
+def test_homework_repeat_weekly():
+    # ukentlig lekse lager en ny kopi med frist +7 dager naar den hukes av
+    r = client.post("/api/school/homework", json={"subject": "Norsk", "title": "Les 20 sider", "due": "2026-12-07", "repeat_weekly": True})
+    assert r.status_code == 201 and r.json()["repeat_weekly"] is True
+    hid = r.json()["id"]
+    assert next(h for h in client.get("/api/school/homework?date=2026-12-05").json()["homework"] if h["id"] == hid)["repeat_weekly"] is True
+    p = client.patch(f"/api/school/homework/{hid}", json={"done": True})
+    assert p.status_code == 200 and p.json()["next"] is not None
+    nxt = p.json()["next"]
+    assert nxt["due"] == "2026-12-14" and nxt["repeat_weekly"] is True and nxt["done"] is False
+    assert next(h for h in client.get("/api/school/homework?date=2026-12-05").json()["homework"] if h["id"] == nxt["id"])["repeat_weekly"] is True
+    # vanlig lekse gir ingen ny kopi
+    r2 = client.post("/api/school/homework", json={"subject": "Matte", "title": "Engangslekse", "due": "2026-12-07"})
+    p2 = client.patch(f"/api/school/homework/{r2.json()['id']}", json={"done": True})
+    assert p2.json()["next"] is None
+    # avhuking av ukentlig lekse lager heller ingen ny
+    p3 = client.patch(f"/api/school/homework/{nxt['id']}", json={"done": True})
+    assert p3.json()["next"] is not None
+    client.patch(f"/api/school/homework/{nxt['id']}", json={"done": False})
+    client.delete(f"/api/school/homework/{nxt['id']}")
+    client.delete(f"/api/school/homework/{p3.json()['next']['id']}")
+    client.delete(f"/api/school/homework/{hid}")
+    client.delete(f"/api/school/homework/{r2.json()['id']}")
+
+
+def test_week_export():
+    with db.conn() as c:                       # isolert utgangspunkt
+        c.execute("DELETE FROM homework"); c.execute("DELETE FROM exams")
+    # 2026-12-05 er en loerdag; uka er man 30.11 - son 6.12
+    client.post("/api/school/exams", json={"subject": "Matte", "date": "2026-12-02"})
+    client.post("/api/school/homework", json={"subject": "Norsk", "title": "Les kapittel 3", "due": "2026-12-01"})
+    client.post("/api/school/homework", json={"subject": "Engelsk", "title": "Essay", "due": "2026-12-04"})
+    client.post("/api/school/homework", json={"subject": "Historie", "title": "Forfalt oppgave", "due": "2026-11-27"})
+    client.post("/api/school/homework", json={"subject": "Kjemi", "title": "Neste uke", "due": "2026-12-09"})
+    r = client.get("/api/school/export?date=2026-12-05")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    t = r.text
+    assert "Ukeplan for uke 49" in t
+    assert "mandag 30. nov" in t and "søndag 6. des" in t
+    assert "lørdag 5. des (i dag)" in t
+    assert "Forfalt:" in t and "Historie: Forfalt oppgave" in t
+    assert "PRØVE: Matte" in t and "Lekse: Norsk - Les kapittel 3" in t and "Lekse: Engelsk - Essay" in t
+    assert "Kjemi" not in t            # neste uke skal ikke med
+    assert "Ingen lekser gjort ferdig denne uka ennå." in t
+    # ferdig lekse denne uka telles
+    r2 = client.post("/api/school/homework", json={"subject": "Matte", "title": "Side 1", "due": "2026-12-03"})
+    hid = r2.json()["id"]
+    import time as _time
+    now = _time.time()
+    with db.conn() as c:
+        c.execute("UPDATE homework SET done=1, done_at=? WHERE id=?", (now, hid))
+    t2 = client.get("/api/school/export").text
+    assert "Gjort denne uka: 1 lekse ferdig." in t2
+    client.delete(f"/api/school/homework/{hid}")
