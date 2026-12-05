@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
 import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
@@ -306,6 +306,54 @@ export function HomeworkCard() {
         </div>
       </div>
       {err && <div className="mt-2 text-xs text-rose-700">{err}</div>}
+    </div>);
+}
+
+// v2.14.0: Ukeplan - visuell ukeoversikt (man-son) med lekser og prover per dag.
+export function WeekPlanCard() {
+  const [hw, setHw] = useState<Homework[] | null>(null);
+  const [ex, setEx] = useState<Exam[] | null>(null);
+  useEffect(() => {
+    schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
+    schoolApi.exams().then((r) => setEx(r.exams)).catch(() => setEx([]));
+  }, []);
+  if (!hw || !ex) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mon = new Date(today); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const todayIso = iso(today);
+  const open = hw.filter((h) => !h.done);
+  const overdue = open.filter((h) => h.due < todayIso);
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return d; });
+  const sun = iso(days[6]);
+  const inWeek = open.filter((h) => h.due >= iso(mon) && h.due <= sun);
+  const exWeek = ex.filter((e) => e.date >= iso(mon) && e.date <= sun);
+  if (inWeek.length === 0 && exWeek.length === 0 && overdue.length === 0) return null;
+  const names = ["man", "tir", "ons", "tor", "fre", "lør", "søn"];
+  const thu = new Date(mon); thu.setDate(thu.getDate() + 3);
+  const jan4 = new Date(thu.getFullYear(), 0, 4);
+  const mon1 = new Date(jan4); mon1.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
+  const wk = Math.round((mon.getTime() - mon1.getTime()) / (7 * 864e5)) + 1;
+  return (
+    <div className="glass animate-rise rounded-[26px] p-5">
+      <div className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} />Ukeplan
+        {overdue.length > 0 && <span className="rounded-full bg-rose-600/20 px-2 py-0.5 text-xs font-normal text-rose-600">{overdue.length} forfalt</span>}
+        <span className="ml-auto text-xs font-normal text-white/60">uke {wk}</span></div>
+      <div className="mt-3 grid grid-cols-7 gap-1.5">
+        {days.map((d, i) => {
+          const ds = iso(d); const isToday = ds === todayIso;
+          const dhw = inWeek.filter((h) => h.due === ds); const dex = exWeek.filter((e) => e.date === ds);
+          return (
+            <div key={ds} className={`min-h-[86px] rounded-2xl p-2 ${isToday ? "bg-nx-blue/15 ring-1 ring-nx-blue/50" : "glass-soft"}`}>
+              <div className={`text-[10px] font-medium ${isToday ? "text-nx-blue" : "text-white/55"}`}>{names[i]} <span className="tabular-nums">{d.getDate()}.</span></div>
+              <div className="mt-1.5 space-y-1">
+                {dex.map((e) => <div key={"e" + e.id} title={`Prøve: ${e.subject}`} className="flex items-center gap-1 rounded-md bg-rose-600/20 px-1.5 py-0.5 text-[10px] font-medium text-rose-600"><span className="truncate">{e.subject}</span></div>)}
+                {dhw.slice(0, dex.length ? 2 : 3).map((h) => <div key={"h" + h.id} title={`${h.subject}: ${h.title}`} className="flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] text-white/80"><SubjectDot subject={h.subject} /><span className="truncate">{h.title}</span></div>)}
+                {dhw.length > (dex.length ? 2 : 3) && <div className="px-1 text-[10px] text-white/50">+ {dhw.length - (dex.length ? 2 : 3)}</div>}
+              </div>
+            </div>);
+        })}
+      </div>
     </div>);
 }
 
