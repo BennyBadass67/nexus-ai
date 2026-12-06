@@ -297,6 +297,8 @@ export function HomeworkCard() {
         {done.slice(0, 2).map(row)}
       </div>
       <div className="mt-3 space-y-2">
+        <div className="flex gap-1.5 text-[11px]">{([["I dag", 0], ["I morgen", 1], ["Om en uke", 7]] as [string, number][]).map(([l, n]) => (
+          <button key={l} data-quick={n} onClick={() => { const d = new Date(); d.setDate(d.getDate() + n); setDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); }} className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-white/70 transition hover:bg-white/15">{l}</button>))}</div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={200} placeholder="Ny lekse, f.eks. Side 40-42" className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
         <div className="flex gap-2">
           <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
