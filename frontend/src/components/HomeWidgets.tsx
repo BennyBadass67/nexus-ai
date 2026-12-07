@@ -280,7 +280,7 @@ export function HomeworkCard() {
         className={`grid h-5 w-5 flex-none place-items-center rounded-full border transition ${h.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-white/45 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white"}`}>
         <Check size={11} strokeWidth={3} className={h.done ? "" : "opacity-0 hover:opacity-100"} /></button>
       <SubjectDot subject={h.subject} />
-      <span className="truncate"><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
+      <span className="truncate" title="Dobbeltklikk for å endre" onDoubleClick={() => { if (h.done) return; const n = window.prompt("Endre lekse", h.title); if (n && n.trim() && n.trim() !== h.title) schoolApi.renameHomework(h.id, n.trim()).then(load).catch(() => {}); }}><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
       {h.repeat_weekly && <Repeat size={12} className="flex-none text-white/45" aria-label="Gjentas hver uke" />}
       {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>

@@ -291,6 +291,7 @@ export const schoolApi = {
   delExam: (id: number) => j<{ ok: boolean }>("/api/school/exams/" + id, { method: "DELETE" }),
   homework: () => j<{ homework: Homework[] }>("/api/school/homework?date=" + localDay()),
   addHomework: (subject: string, title: string, due: string, repeatWeekly = false) => j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due, repeat_weekly: repeatWeekly }) }),
+  renameHomework: (id: number, title: string) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ title }) }),
   patchHomework: (id: number, done: boolean) => j<{ ok: boolean; next: Homework | null }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ done }) }),
   exportWeek: async () => { const r = await fetch("/api/school/export?date=" + localDay()); if (!r.ok) throw new Error(String(r.status)); return r.text(); },
   delHomework: (id: number) => j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" }),

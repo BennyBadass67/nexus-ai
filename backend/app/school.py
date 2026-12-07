@@ -229,7 +229,8 @@ class HomeworkIn(BaseModel):
 
 
 class HomeworkPatch(BaseModel):
-    done: bool
+    done: bool | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 def _hw_row(r, today: _date) -> dict:
@@ -268,18 +269,25 @@ def add_homework(b: HomeworkIn):
 @router.patch("/api/school/homework/{hid}")
 def patch_homework(hid: int, b: HomeworkPatch):
     import time
+    if b.done is None and b.title is None:
+        raise HTTPException(422, "Ingenting å endre.")
     nxt = None
     with db.conn() as c:
-        cur = c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
-        if cur.rowcount and b.done:
-            row = c.execute("SELECT subject, title, due, repeat_weekly FROM homework WHERE id=?", (hid,)).fetchone()
-            if row and row["repeat_weekly"]:
-                nd = (_d(row["due"]) + timedelta(days=7)).strftime("%Y-%m-%d")
-                nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,1)",
-                                (row["subject"], row["title"], nd, time.time())).lastrowid
-                nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True}
-    if cur.rowcount == 0:
-        raise HTTPException(404, "Leksen finnes ikke")
+        if not c.execute("SELECT id FROM homework WHERE id=?", (hid,)).fetchone():
+            raise HTTPException(404, "Leksen finnes ikke")
+        if b.title is not None:
+            if not b.title.strip():
+                raise HTTPException(422, "Tittelen kan ikke være tom.")
+            c.execute("UPDATE homework SET title=? WHERE id=?", (b.title.strip(), hid))
+        if b.done is not None:
+            c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
+            if b.done:
+                row = c.execute("SELECT subject, title, due, repeat_weekly FROM homework WHERE id=?", (hid,)).fetchone()
+                if row and row["repeat_weekly"]:
+                    nd = (_d(row["due"]) + timedelta(days=7)).strftime("%Y-%m-%d")
+                    nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,1)",
+                                    (row["subject"], row["title"], nd, time.time())).lastrowid
+                    nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True}
     return {"ok": True, "next": nxt}
 
 

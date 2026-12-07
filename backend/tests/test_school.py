@@ -260,3 +260,16 @@ def test_week_export():
     t2 = client.get("/api/school/export").text
     assert "Gjort denne uka: 1 lekse ferdig." in t2
     client.delete(f"/api/school/homework/{hid}")
+
+
+def test_homework_edit_title():
+    r = client.post("/api/school/homework", json={"subject": "Fysikk", "title": "Gammel tittel", "due": "2026-12-20"})
+    hid = r.json()["id"]
+    assert client.patch(f"/api/school/homework/{hid}", json={"title": "  Ny tittel "}).status_code == 200
+    hw = next(h for h in client.get("/api/school/homework?date=2026-12-07").json()["homework"] if h["id"] == hid)
+    assert hw["title"] == "Ny tittel" and hw["done"] is False
+    assert client.patch(f"/api/school/homework/{hid}", json={"title": ""}).status_code == 422
+    assert client.patch(f"/api/school/homework/{hid}", json={"title": "   "}).status_code == 422
+    assert client.patch(f"/api/school/homework/{hid}", json={}).status_code == 422
+    assert client.patch(f"/api/school/homework/{hid + 9999}", json={"title": "x"}).status_code == 404
+    client.delete(f"/api/school/homework/{hid}")
