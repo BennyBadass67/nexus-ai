@@ -273,3 +273,30 @@ def test_homework_edit_title():
     assert client.patch(f"/api/school/homework/{hid}", json={}).status_code == 422
     assert client.patch(f"/api/school/homework/{hid + 9999}", json={"title": "x"}).status_code == 404
     client.delete(f"/api/school/homework/{hid}")
+
+
+def test_homework_postpone_due():
+    # v2.16.0: fristen kan flyttes (PATCH due), f.eks. «utsett 1 dag»
+    r = client.post("/api/school/homework", json={"subject": "Matte", "title": "Utsett meg", "due": "2026-12-08"})
+    assert r.status_code == 201
+    hid = r.json()["id"]
+    p = client.patch(f"/api/school/homework/{hid}", json={"due": "2026-12-09"})
+    assert p.status_code == 200 and p.json()["ok"] is True
+    h = next(x for x in client.get("/api/school/homework?date=2026-12-08").json()["homework"] if x["id"] == hid)
+    assert h["due"] == "2026-12-09" and h["days_left"] == 1 and h["done"] is False
+    # utdatert/levert sortering: leksen havner etter en med tidligere frist
+    r2 = client.post("/api/school/homework", json={"subject": "Norsk", "title": "Før", "due": "2026-12-08"})
+    open_hw = [x for x in client.get("/api/school/homework?date=2026-12-08").json()["homework"] if not x["done"]]
+    assert open_hw.index(next(x for x in open_hw if x["title"] == "Før")) < open_hw.index(next(x for x in open_hw if x["id"] == hid))
+    # validering
+    assert client.patch(f"/api/school/homework/{hid}", json={"due": "9.12.2026"}).status_code == 422
+    assert client.patch(f"/api/school/homework/{hid}", json={"due": "2026-02-30"}).status_code == 422
+    assert client.patch(f"/api/school/homework/{hid + 9999}", json={"due": "2026-12-10"}).status_code == 404
+    assert client.patch(f"/api/school/homework/{hid}", json={}).status_code == 422     # fortsatt ingenting å endre
+    # due og done kan kombineres, og ukentlig lekse arver den nye fristen i neste kopi
+    r3 = client.post("/api/school/homework", json={"subject": "Norsk", "title": "Ukentlig utsatt", "due": "2026-12-08", "repeat_weekly": True})
+    hid3 = r3.json()["id"]
+    p3 = client.patch(f"/api/school/homework/{hid3}", json={"due": "2026-12-10", "done": True})
+    assert p3.status_code == 200 and p3.json()["next"]["due"] == "2026-12-17"
+    client.delete(f"/api/school/homework/{p3.json()['next']['id']}")
+    client.delete(f"/api/school/homework/{hid}"); client.delete(f"/api/school/homework/{r2.json()['id']}"); client.delete(f"/api/school/homework/{hid3}")

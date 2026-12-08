@@ -231,6 +231,7 @@ class HomeworkIn(BaseModel):
 class HomeworkPatch(BaseModel):
     done: bool | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    due: str | None = None
 
 
 def _hw_row(r, today: _date) -> dict:
@@ -269,7 +270,7 @@ def add_homework(b: HomeworkIn):
 @router.patch("/api/school/homework/{hid}")
 def patch_homework(hid: int, b: HomeworkPatch):
     import time
-    if b.done is None and b.title is None:
+    if b.done is None and b.title is None and b.due is None:
         raise HTTPException(422, "Ingenting å endre.")
     nxt = None
     with db.conn() as c:
@@ -279,6 +280,14 @@ def patch_homework(hid: int, b: HomeworkPatch):
             if not b.title.strip():
                 raise HTTPException(422, "Tittelen kan ikke være tom.")
             c.execute("UPDATE homework SET title=? WHERE id=?", (b.title.strip(), hid))
+        if b.due is not None:
+            if not DATE_RE.fullmatch(b.due):
+                raise HTTPException(422, "Fristen må være på formen ÅÅÅÅ-MM-DD.")
+            try:
+                _d(b.due)
+            except ValueError:
+                raise HTTPException(422, "Datoen finnes ikke.")
+            c.execute("UPDATE homework SET due=? WHERE id=?", (b.due, hid))
         if b.done is not None:
             c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
             if b.done:

@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays, CalendarClock } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
-import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
+import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, SCHOOL_EVENT, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
 import { CalendarCheck, Cloud, MessageSquare, Sparkles } from "lucide-react";
 import SubjectDot from "./SubjectDot";
+
+// v2.16.0: alle kort som viser skoledata laster på nytt når et annet kort endrer dem,
+// slik at f.eks. en omdøpt eller utsatt lekse vises med en gang overalt.
+function useSchoolSync(load: () => void) {
+  useEffect(() => {
+    const f = () => load();
+    window.addEventListener(SCHOOL_EVENT, f);
+    return () => window.removeEventListener(SCHOOL_EVENT, f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
 
 const Bar = ({ pct, label, sub }: { pct: number | null; label: string; sub?: string }) => (
   <div>
@@ -67,7 +78,9 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
   const [t, setT] = useState<Today | null>(null);
   const [sug, setSug] = useState<string[]>([]);
   const load = () => todayApi.get().then(setT).catch(() => {});
-  useEffect(() => { load(); schoolApi.tonight().then((r) => setSug(r.suggestions)).catch(() => {}); }, []);
+  const loadAll = () => { load(); schoolApi.tonight().then((r) => setSug(r.suggestions)).catch(() => {}); };
+  useEffect(() => { loadAll(); }, []);
+  useSchoolSync(loadAll);
   if (!t) return null;
   const hour = new Date().getHours();
   const hi = hour < 5 ? "God natt" : hour < 11 ? "God morgen" : hour < 17 ? "God dag" : "God kveld";
@@ -201,6 +214,7 @@ export function ExamsCard() {
     schoolApi.grades().then(setGr).catch(() => {});
   };
   useEffect(() => { load(); }, []);
+  useSchoolSync(load);
   const gradeFor = (eid: number) => gr?.grades.find((g) => g.exam_id === eid)?.grade;
   const setGrade = (eid: number, g: number) => schoolApi.addGrade(g, eid).then(() => { setGrading(null); load(); }).catch(() => setGrading(null));
   const add = () => {
@@ -255,8 +269,10 @@ export function HomeworkCard() {
   const [hw, setHw] = useState<Homework[] | null>(null);
   const [subj, setSubj] = useState(""); const [title, setTitle] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
   const [rep, setRep] = useState(false); const [copied, setCopied] = useState(false);
+  const [filter, setFilter] = useState<string | null>(null);
   const load = () => schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
   useEffect(() => { load(); }, []);
+  useSchoolSync(load);
   const add = () => {
     if (!subj.trim() || !title.trim() || !date) return;
     schoolApi.addHomework(subj.trim(), title.trim(), date, rep).then(() => { setSubj(""); setTitle(""); setDate(""); setRep(false); setErr(""); load(); })
@@ -274,6 +290,9 @@ export function HomeworkCard() {
   const clearDone = () => { Promise.all((hw ?? []).filter((h) => h.done).map((h) => schoolApi.delHomework(h.id))).then(load).catch(() => {}); };
   if (!hw) return null;
   const open = hw.filter((h) => !h.done), done = hw.filter((h) => h.done);
+  const subjects = [...new Set(open.map((h) => h.subject))];
+  const effFilter = filter && subjects.includes(filter) ? filter : null;
+  const shown = effFilter ? open.filter((h) => h.subject === effFilter) : open;
   const row = (h: Homework) => (
     <div key={h.id} className={`flex items-center gap-2.5 text-sm ${h.done ? "text-white/40 line-through" : ""}`}>
       <button title={h.done ? "Merk som ikke ferdig" : "Merk som ferdig"} onClick={() => schoolApi.patchHomework(h.id, !h.done).then(load)}
@@ -283,6 +302,8 @@ export function HomeworkCard() {
       <span className="truncate" title="Dobbeltklikk for å endre" onDoubleClick={() => { if (h.done) return; const n = window.prompt("Endre lekse", h.title); if (n && n.trim() && n.trim() !== h.title) schoolApi.renameHomework(h.id, n.trim()).then(load).catch(() => {}); }}><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
       {h.repeat_weekly && <Repeat size={12} className="flex-none text-white/45" aria-label="Gjentas hver uke" />}
       {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
+      {!h.done && <button title="Utsett 1 dag" data-postpone={h.id} className="flex-none text-white/40 transition hover:text-nx-blue"
+        onClick={() => { const base = h.days_left < 0 ? new Date() : new Date(h.due + "T12:00:00"); base.setDate(base.getDate() + 1); const due = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`; schoolApi.postponeHomework(h.id, due).then(load).catch(() => {}); }}><CalendarClock size={13} /></button>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
     </div>);
   return (
@@ -290,10 +311,17 @@ export function HomeworkCard() {
       <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}
         <button title="Kopier ukeplan (lekser og prøver denne uka)" onClick={copyWeek} className="ml-auto flex items-center gap-1 text-xs font-normal text-white/60 transition hover:text-white">{copied ? <><Check size={12} className="text-emerald-600" />Kopiert!</> : <><ClipboardCopy size={12} />Ukeplan</>}</button>
         <span className="text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
+      {subjects.length >= 2 && (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+          {subjects.map((sj) => (
+            <button key={sj} data-filter={sj} onClick={() => setFilter(effFilter === sj ? null : sj)}
+              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 transition ${effFilter === sj ? "border-nx-blue bg-nx-blue/20 text-nx-blue" : "border-white/15 bg-white/5 text-white/70 hover:bg-white/15"}`}>
+              <SubjectDot subject={sj} />{sj}</button>))}
+        </div>)}
       <div className="mt-3 space-y-1.5">
-        {open.slice(0, 5).map(row)}
-        {open.length > 5 && <div className="text-xs text-white/55">+ {open.length - 5} til</div>}
-        {open.length === 0 && <div className="text-xs text-white/60">Ingen lekser lagt inn. Legg inn neste lekse med frist under.</div>}
+        {shown.slice(0, 5).map(row)}
+        {shown.length > 5 && <div className="text-xs text-white/55">+ {shown.length - 5} til</div>}
+        {shown.length === 0 && <div className="text-xs text-white/60">{effFilter ? `Ingen åpne lekser i ${effFilter}.` : "Ingen lekser lagt inn. Legg inn neste lekse med frist under."}</div>}
         {done.slice(0, 2).map(row)}
       </div>
       <div className="mt-3 space-y-2">
@@ -315,10 +343,12 @@ export function HomeworkCard() {
 export function WeekPlanCard() {
   const [hw, setHw] = useState<Homework[] | null>(null);
   const [ex, setEx] = useState<Exam[] | null>(null);
-  useEffect(() => {
+  const load = () => {
     schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
     schoolApi.exams().then((r) => setEx(r.exams)).catch(() => setEx([]));
-  }, []);
+  };
+  useEffect(() => { load(); }, []);
+  useSchoolSync(load);
   if (!hw || !ex) return null;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const mon = new Date(today); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
@@ -364,12 +394,14 @@ export function WeekCard({ go }: { go: (p: string) => void }) {
   const [fo, setFo] = useState<FocusStats | null>(null);
   const [ex, setEx] = useState<Exam[] | null>(null);
   const [hw, setHw] = useState<number | null>(null);
-  useEffect(() => {
+  const load = () => {
     schoolApi.stats().then(setSt).catch(() => {});
     schoolApi.focusStats().then(setFo).catch(() => {});
     schoolApi.exams().then((r) => setEx(r.exams.filter((e) => e.days_left >= 0 && e.days_left <= 7))).catch(() => {});
     schoolApi.homework().then((r) => setHw(r.homework.filter((h) => !h.done && h.days_left >= 0 && h.days_left <= 7).length)).catch(() => {});
-  }, []);
+  };
+  useEffect(() => { load(); }, []);
+  useSchoolSync(load);
   if (!st && !fo && !ex && hw === null) return null;
   const reps = st ? st.last7.reduce((a, x) => a + x.n, 0) : 0;
   const fmin = fo?.week_min ?? 0;
