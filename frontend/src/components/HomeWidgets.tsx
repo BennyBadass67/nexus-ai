@@ -293,6 +293,13 @@ export function HomeworkCard() {
   const subjects = [...new Set(open.map((h) => h.subject))];
   const effFilter = filter && subjects.includes(filter) ? filter : null;
   const shown = effFilter ? open.filter((h) => h.subject === effFilter) : open;
+  // v2.16.0: fremdrift for lekser med frist denne uka (man-søn)
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const monday = new Date(t0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6);
+  const isoD = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const weekHw = hw.filter((h) => h.due >= isoD(monday) && h.due <= isoD(sunday));
+  const weekDone = weekHw.filter((h) => h.done).length;
   const row = (h: Homework) => (
     <div key={h.id} className={`flex items-center gap-2.5 text-sm ${h.done ? "text-white/40 line-through" : ""}`}>
       <button title={h.done ? "Merk som ikke ferdig" : "Merk som ferdig"} onClick={() => schoolApi.patchHomework(h.id, !h.done).then(load)}
@@ -311,6 +318,11 @@ export function HomeworkCard() {
       <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}
         <button title="Kopier ukeplan (lekser og prøver denne uka)" onClick={copyWeek} className="ml-auto flex items-center gap-1 text-xs font-normal text-white/60 transition hover:text-white">{copied ? <><Check size={12} className="text-emerald-600" />Kopiert!</> : <><ClipboardCopy size={12} />Ukeplan</>}</button>
         <span className="text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
+      {weekHw.length > 0 && (
+        <div className="mt-2" title="Lekser med frist denne uka" data-weekprogress>
+          <div className="flex justify-between text-[11px] text-white/60"><span>Denne uka</span><span>{weekDone} av {weekHw.length} gjort</span></div>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-emerald-600 transition-all duration-700" style={{ width: `${(weekDone / weekHw.length) * 100}%` }} /></div>
+        </div>)}
       {subjects.length >= 2 && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
           {subjects.map((sj) => (
