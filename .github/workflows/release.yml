@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.15.0: Hurtigvalg for lekse-frist (i dag, i morgen, om en uke) og endre lekse-tittel med dobbeltklikk."
+          releaseBody: "2.16.0: Skoledata synkes nå med en gang på alle Hjem-kort (omdøpt eller utsatt lekse vises overalt uten restart). Nytt: Utsett lekse 1 dag, fagfilter i Lekselista og fremdriftsbar for ukens lekser."
           releaseDraft: false
           prerelease: false
