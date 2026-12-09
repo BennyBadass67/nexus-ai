@@ -452,6 +452,7 @@ class GradeIn(BaseModel):
 def list_grades():
     with db.conn() as c:
         rows = c.execute("SELECT id, subject, grade, exam_id, note, created_at FROM grades ORDER BY created_at DESC").fetchall()
+        targets = _targets(c)
     by: dict[str, list[int]] = {}
     names: dict[str, str] = {}
     for r in rows:
@@ -459,7 +460,7 @@ def list_grades():
         by.setdefault(k, []).append(r["grade"])
         names.setdefault(k, r["subject"])
     summary = sorted(
-        ({"subject": names[k], "avg": round(sum(v) / len(v), 1), "count": len(v), "latest": v[0]} for k, v in by.items()),
+        ({"subject": names[k], "avg": round(sum(v) / len(v), 1), "count": len(v), "latest": v[0], "target": targets.get(k, (None, None))[1]} for k, v in by.items()),
         key=lambda x: x["subject"].lower())
     return {"grades": [dict(r) for r in rows], "summary": summary}
 
@@ -490,4 +491,43 @@ def del_grade(gid: int):
         cur = c.execute("DELETE FROM grades WHERE id=?", (gid,))
     if cur.rowcount == 0:
         raise HTTPException(404, "Karakteren finnes ikke")
+    return {"ok": True}
+
+
+# v2.17.0: Maalkarakter per fag - sett et maal (1-6) og se om snittet er over eller under.
+with db.conn() as _c:
+    _c.executescript("""CREATE TABLE IF NOT EXISTS grade_targets (subject TEXT PRIMARY KEY, target INTEGER NOT NULL);""")
+
+
+class TargetIn(BaseModel):
+    target: int = Field(ge=1, le=6)
+
+
+def _targets(c) -> dict[str, tuple[str, int]]:
+    return {r["subject"].lower(): (r["subject"], r["target"]) for r in c.execute("SELECT subject, target FROM grade_targets").fetchall()}
+
+
+@router.get("/api/school/targets")
+def list_targets():
+    with db.conn() as c:
+        t = _targets(c)
+    return {"targets": [{"subject": v[0], "target": v[1]} for v in sorted(t.values(), key=lambda x: x[0].lower())]}
+
+
+@router.put("/api/school/targets/{subject}")
+def set_target(subject: str, b: TargetIn):
+    if not subject.strip():
+        raise HTTPException(422, "Fag må oppgis.")
+    with db.conn() as c:
+        c.execute("INSERT INTO grade_targets(subject,target) VALUES(?,?) ON CONFLICT(subject) DO UPDATE SET target=excluded.target",
+                  (subject.strip(), b.target))
+    return {"ok": True, "subject": subject.strip(), "target": b.target}
+
+
+@router.delete("/api/school/targets/{subject}")
+def del_target(subject: str):
+    with db.conn() as c:
+        cur = c.execute("DELETE FROM grade_targets WHERE lower(subject)=lower(?)", (subject.strip(),))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Målet finnes ikke")
     return {"ok": True}

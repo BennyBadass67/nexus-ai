@@ -330,3 +330,27 @@ def test_exam_patch():
     g = client.get("/api/school/grades").json()
     assert any(x["exam_id"] == eid and x["subject"] == "Kjemi" for x in g["grades"]) or any(x["exam_id"] == eid for x in g["grades"])
     client.delete(f"/api/school/exams/{eid}"); client.delete(f"/api/school/exams/{r2.json()['id']}")
+
+
+def test_grade_targets():
+    # v2.17.0: målkarakter per fag, vist sammen med snittet
+    with db.conn() as c:
+        c.execute("DELETE FROM grade_targets"); c.execute("DELETE FROM grades WHERE subject='Fransk'")
+    assert client.get("/api/school/targets").json()["targets"] == []
+    assert client.put("/api/school/targets/Fransk", json={"target": 5}).status_code == 200
+    assert client.get("/api/school/targets").json()["targets"] == [{"subject": "Fransk", "target": 5}]
+    # oppdatering av samme fag erstatter
+    assert client.put("/api/school/targets/Fransk", json={"target": 6}).status_code == 200
+    assert client.get("/api/school/targets").json()["targets"] == [{"subject": "Fransk", "target": 6}]
+    # validering
+    assert client.put("/api/school/targets/Fransk", json={"target": 0}).status_code == 422
+    assert client.put("/api/school/targets/Fransk", json={"target": 7}).status_code == 422
+    # målet dukker opp i karakter-sammendraget
+    client.post("/api/school/grades", json={"subject": "Fransk", "grade": 4})
+    s = next(x for x in client.get("/api/school/grades").json()["summary"] if x["subject"] == "Fransk")
+    assert s["target"] == 6 and s["avg"] == 4.0
+    # sletting
+    assert client.delete("/api/school/targets/fransk").status_code == 200      # case-insensitiv
+    assert client.delete("/api/school/targets/Fransk").status_code == 404
+    s2 = next(x for x in client.get("/api/school/grades").json()["summary"] if x["subject"] == "Fransk")
+    assert s2["target"] is None

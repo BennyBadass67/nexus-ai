@@ -279,7 +279,7 @@ export type StudyStats = { today: number; streak: number; last7: { day: string; 
 export type Exam = { id: number; subject: string; date: string; days_left: number };
 export type Homework = { id: number; subject: string; title: string; due: string; done: boolean; repeat_weekly: boolean; days_left: number };
 export type Grade = { id: number; subject: string; grade: number; exam_id: number | null; note: string; created_at: number };
-export type GradeSummary = { subject: string; avg: number; count: number; latest: number };
+export type GradeSummary = { subject: string; avg: number; count: number; latest: number; target: number | null };
 export type FocusStats = { today_sessions: number; today_min: number; streak: number; last7: { day: string; min: number }[]; week_min: number; total_sessions: number; total_min: number };
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // v2.16.0: alle kort som viser skoledata lytter på denne og laster på nytt etter en endring,
@@ -303,6 +303,8 @@ export const schoolApi = {
   delHomework: (id: number) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" })),
   grades: () => j<{ grades: Grade[]; summary: GradeSummary[] }>("/api/school/grades"),
   addGrade: (grade: number, examId: number | null, subject = "") => j<Grade>("/api/school/grades", { method: "POST", headers: J, body: JSON.stringify({ grade, exam_id: examId, subject }) }),
+  setTarget: (subject: string, target: number) => bump(j<{ ok: boolean }>("/api/school/targets/" + encodeURIComponent(subject), { method: "PUT", headers: J, body: JSON.stringify({ target }) })),
+  delTarget: (subject: string) => bump(j<{ ok: boolean }>("/api/school/targets/" + encodeURIComponent(subject), { method: "DELETE" })),
   tonight: () => j<{ suggestions: string[] }>("/api/school/tonight?date=" + localDay()),
   focusStats: () => j<FocusStats>("/api/school/focus/stats?date=" + localDay()),
   logFocus: (minutes: number) => j<FocusStats>("/api/school/focus", { method: "POST", headers: J, body: JSON.stringify({ minutes }) }),

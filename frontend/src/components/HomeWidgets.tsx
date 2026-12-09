@@ -260,7 +260,13 @@ export function ExamsCard() {
         {exams.length === 0 && <div className="text-xs text-white/60">Legg inn neste prøve, så teller NEXUS ned for deg.</div>}
       </div>
       {gr && gr.summary.length > 0 && (
-        <div className="mt-3 border-t border-white/10 pt-2.5 text-xs text-white/65">Snitt: {gr.summary.map((s) => `${s.subject} ${s.avg.toFixed(1).replace(".", ",")}`).join(" · ")}</div>)}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5 text-xs text-white/65">Snitt:
+          {gr.summary.map((s) => (
+            <button key={s.subject} data-target={s.subject} title={s.target ? `Mål: ${s.target} - klikk for å endre` : "Klikk for å sette målkarakter"}
+              onClick={() => { const n = window.prompt(`Målkarakter for ${s.subject} (1-6, tom for å fjerne)`, s.target ? String(s.target) : ""); if (n === null) return; const v = n.trim(); if (!v) { if (s.target) schoolApi.delTarget(s.subject).then(load).catch(() => {}); } else { const t = Number(v); if (t >= 1 && t <= 6) schoolApi.setTarget(s.subject, t).then(load).catch(() => {}); } }}
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 transition ${s.target ? (s.avg >= s.target ? "bg-emerald-600/20 text-emerald-700 hover:bg-emerald-600/30" : "bg-rose-600/20 text-rose-600 hover:bg-rose-600/30") : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
+              {s.subject} {s.avg.toFixed(1).replace(".", ",")}{s.target ? ` · mål ${s.target}` : ""}</button>))}
+        </div>)}
       <div className="mt-3 flex gap-2">
         <input value={subj} onChange={(e) => setSubj(e.target.value)} maxLength={60} placeholder="Fag, f.eks. Matte" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
