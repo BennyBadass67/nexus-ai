@@ -216,6 +216,8 @@ export function ExamsCard() {
   useEffect(() => { load(); }, []);
   useSchoolSync(load);
   const gradeFor = (eid: number) => gr?.grades.find((g) => g.exam_id === eid)?.grade;
+  const editSubj = (e: Exam) => { const n = window.prompt("Endre fag", e.subject); if (n && n.trim() && n.trim() !== e.subject) schoolApi.patchExam(e.id, { subject: n.trim() }).then(load).catch(() => {}); };
+  const editDate = (e: Exam) => { const n = window.prompt("Endre dato (ÅÅÅÅ-MM-DD)", e.date); if (n && /^\d{4}-\d{2}-\d{2}$/.test(n.trim()) && n.trim() !== e.date) schoolApi.patchExam(e.id, { date: n.trim() }).then(load).catch(() => {}); };
   const setGrade = (eid: number, g: number) => schoolApi.addGrade(g, eid).then(() => { setGrading(null); load(); }).catch(() => setGrading(null));
   const add = () => {
     if (!subj.trim() || !date) return;
@@ -234,14 +236,17 @@ export function ExamsCard() {
       {next && (
         <div className="mt-3 flex items-end gap-3">
           <div className={`text-4xl font-semibold tabular-nums ${next.days_left === 0 ? "text-rose-600" : next.days_left <= 2 ? "text-rose-600" : next.days_left <= 5 ? "text-amber-600" : ""}`}>{next.days_left === 0 ? "I dag" : next.days_left}</div>
-          <div className="flex items-center gap-1.5 pb-1 text-xs text-white/65"><SubjectDot subject={next.subject} />{next.days_left === 0 ? `${next.subject} er i dag. Lykke til!` : next.days_left === 1 ? `dag til ${next.subject}` : `dager til ${next.subject} (${fmt(next.date)})`}</div>
+          <div className="flex items-center gap-1.5 pb-1 text-xs text-white/65"><SubjectDot subject={next.subject} />
+            {next.days_left === 0
+              ? <><span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span><span> er i dag. Lykke til!</span></>
+              : <><span>{next.days_left === 1 ? "dag til " : "dager til "}</span><span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span><span> (</span><span title="Dobbeltklikk for å endre dato" onDoubleClick={() => editDate(next)}>{fmt(next.date)}</span><span>)</span></>}</div>
         </div>)}
       <div className="mt-3 space-y-1.5">
         {exams.slice(next ? 1 : 0, 4).map((e) => (
           <div key={e.id} className={`flex items-center gap-2.5 text-sm ${e.days_left < 0 ? "text-white/40" : ""}`}>
             <SubjectDot subject={e.subject} />
-            <span className="truncate">{e.subject}</span>
-            <span className="ml-auto flex-none text-xs text-white/55">{fmt(e.date)} · {when(e.days_left)}</span>
+            <span className="truncate" title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(e)}>{e.subject}</span>
+            <span className="ml-auto flex-none text-xs text-white/55" title="Dobbeltklikk for å endre dato" onDoubleClick={() => editDate(e)}>{fmt(e.date)} · {when(e.days_left)}</span>
             {e.days_left < 0 && (gradeFor(e.id) ? (
               <span className="flex-none rounded-full bg-emerald-600/25 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Karakter {gradeFor(e.id)}</span>
             ) : grading === e.id ? (
@@ -288,6 +293,10 @@ export function HomeworkCard() {
   const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
   const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `forfalt for ${-n} d siden` : `om ${n} dager`;
   const clearDone = () => { Promise.all((hw ?? []).filter((h) => h.done).map((h) => schoolApi.delHomework(h.id))).then(load).catch(() => {}); };
+  const moveOverdueToday = () => {
+    const d = new Date(); const todayIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    Promise.all((hw ?? []).filter((h) => !h.done && h.days_left < 0).map((h) => schoolApi.postponeHomework(h.id, todayIso))).then(load).catch(() => {});
+  };
   if (!hw) return null;
   const open = hw.filter((h) => !h.done), done = hw.filter((h) => h.done);
   const subjects = [...new Set(open.map((h) => h.subject))];
@@ -313,9 +322,10 @@ export function HomeworkCard() {
         onClick={() => { const base = h.days_left < 0 ? new Date() : new Date(h.due + "T12:00:00"); base.setDate(base.getDate() + 1); const due = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`; schoolApi.postponeHomework(h.id, due).then(load).catch(() => {}); }}><CalendarClock size={13} /></button>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
     </div>);
+  const nOverdue = open.filter((h) => h.days_left < 0).length;
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}
+      <div className="flex items-center gap-2 text-sm font-semibold"><BookOpen size={15} />Lekser{nOverdue >= 2 && <button data-moveoverdue className="flex-none whitespace-nowrap text-xs font-normal text-rose-600 underline" onClick={moveOverdueToday}>Flytt forfalte til i dag</button>}{done.length > 0 && <button className="text-xs font-normal text-white/60 underline" onClick={clearDone}>Fjern ferdige</button>}
         <button title="Kopier ukeplan (lekser og prøver denne uka)" onClick={copyWeek} className="ml-auto flex items-center gap-1 text-xs font-normal text-white/60 transition hover:text-white">{copied ? <><Check size={12} className="text-emerald-600" />Kopiert!</> : <><ClipboardCopy size={12} />Ukeplan</>}</button>
         <span className="text-xs font-normal text-white/60">{open.length ? `${open.length} åpne` : "alt gjort"}</span></div>
       {weekHw.length > 0 && (
@@ -392,7 +402,7 @@ export function WeekPlanCard() {
               <div className={`text-[10px] font-medium ${isToday ? "text-nx-blue" : "text-white/55"}`}>{names[i]} <span className="tabular-nums">{d.getDate()}.</span></div>
               <div className="mt-1.5 space-y-1">
                 {dex.map((e) => <div key={"e" + e.id} title={`Prøve: ${e.subject}`} className="flex items-center gap-1 rounded-md bg-rose-600/20 px-1.5 py-0.5 text-[10px] font-medium text-rose-600"><span className="truncate">{e.subject}</span></div>)}
-                {dhw.slice(0, dex.length ? 2 : 3).map((h) => <div key={"h" + h.id} title={`${h.subject}: ${h.title}`} className="flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] text-white/80"><SubjectDot subject={h.subject} /><span className="truncate">{h.title}</span></div>)}
+                {dhw.slice(0, dex.length ? 2 : 3).map((h) => <button key={"h" + h.id} title={`${h.subject}: ${h.title} - klikk for å merke som ferdig`} data-hwchip={h.id} onClick={() => schoolApi.patchHomework(h.id, true).then(load).catch(() => {})} className="flex w-full items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-left text-[10px] text-white/80 transition hover:bg-emerald-600/30 hover:text-white"><SubjectDot subject={h.subject} /><span className="truncate">{h.title}</span></button>)}
                 {dhw.length > (dex.length ? 2 : 3) && <div className="px-1 text-[10px] text-white/50">+ {dhw.length - (dex.length ? 2 : 3)}</div>}
               </div>
             </div>);

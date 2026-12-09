@@ -293,6 +293,7 @@ export const schoolApi = {
   exams: () => j<{ exams: Exam[] }>("/api/school/exams?date=" + localDay()),
   addExam: (subject: string, date: string) => bump(j<Exam>("/api/school/exams", { method: "POST", headers: J, body: JSON.stringify({ subject, date }) })),
   delExam: (id: number) => bump(j<{ ok: boolean }>("/api/school/exams/" + id, { method: "DELETE" })),
+  patchExam: (id: number, b: { subject?: string; date?: string }) => bump(j<{ ok: boolean }>("/api/school/exams/" + id, { method: "PATCH", headers: J, body: JSON.stringify(b) })),
   homework: () => j<{ homework: Homework[] }>("/api/school/homework?date=" + localDay()),
   addHomework: (subject: string, title: string, due: string, repeatWeekly = false) => bump(j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due, repeat_weekly: repeatWeekly }) })),
   renameHomework: (id: number, title: string) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ title }) })),

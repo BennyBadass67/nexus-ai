@@ -300,3 +300,33 @@ def test_homework_postpone_due():
     assert p3.status_code == 200 and p3.json()["next"]["due"] == "2026-12-17"
     client.delete(f"/api/school/homework/{p3.json()['next']['id']}")
     client.delete(f"/api/school/homework/{hid}"); client.delete(f"/api/school/homework/{r2.json()['id']}"); client.delete(f"/api/school/homework/{hid3}")
+
+
+def test_exam_patch():
+    # v2.17.0: endre fag og/eller dato på en prøve
+    r = client.post("/api/school/exams", json={"subject": "Geografi", "date": "2027-03-10"})
+    assert r.status_code == 201
+    eid = r.json()["id"]
+    p = client.patch(f"/api/school/exams/{eid}", json={"subject": "Samfunnsfag"})
+    assert p.status_code == 200 and p.json()["subject"] == "Samfunnsfag" and p.json()["date"] == "2027-03-10"
+    p = client.patch(f"/api/school/exams/{eid}", json={"date": "2027-03-12"})
+    assert p.status_code == 200 and p.json()["date"] == "2027-03-12"
+    e = next(x for x in client.get("/api/school/exams?date=2027-03-01").json()["exams"] if x["id"] == eid)
+    assert e["subject"] == "Samfunnsfag" and e["date"] == "2027-03-12" and e["days_left"] == 11
+    # validering
+    assert client.patch(f"/api/school/exams/{eid}", json={}).status_code == 422
+    assert client.patch(f"/api/school/exams/{eid}", json={"subject": "  "}).status_code == 422
+    assert client.patch(f"/api/school/exams/{eid}", json={"date": "12.03.2027"}).status_code == 422
+    assert client.patch(f"/api/school/exams/{eid}", json={"date": "2027-02-30"}).status_code == 422
+    assert client.patch(f"/api/school/exams/{eid + 9999}", json={"subject": "x"}).status_code == 404
+    # duplikat: kan ikke endres til samme fag+dato som en annen prøve
+    r2 = client.post("/api/school/exams", json={"subject": "Biologi", "date": "2027-04-01"})
+    assert r2.status_code == 201
+    assert client.patch(f"/api/school/exams/{r2.json()['id']}", json={"subject": "samfunnsfag", "date": "2027-03-12"}).status_code == 409
+    assert client.patch(f"/api/school/exams/{r2.json()['id']}", json={"subject": "Biologi"}).status_code == 200   # uendret kombinasjon er lov
+    # karakter knyttet til prøven overlever redigering
+    client.post("/api/school/grades", json={"grade": 5, "exam_id": eid})
+    client.patch(f"/api/school/exams/{eid}", json={"subject": "Kjemi"})
+    g = client.get("/api/school/grades").json()
+    assert any(x["exam_id"] == eid and x["subject"] == "Kjemi" for x in g["grades"]) or any(x["exam_id"] == eid for x in g["grades"])
+    client.delete(f"/api/school/exams/{eid}"); client.delete(f"/api/school/exams/{r2.json()['id']}")

@@ -165,6 +165,38 @@ def add_exam(b: ExamIn):
     return {"id": eid, "subject": b.subject.strip(), "date": b.date}
 
 
+# v2.17.0: prover kan endres (fag og/eller dato) uten aa slettes og legges inn paa nytt.
+class ExamPatch(BaseModel):
+    subject: str | None = Field(default=None, min_length=1, max_length=60)
+    date: str | None = None
+
+
+@router.patch("/api/school/exams/{eid}")
+def patch_exam(eid: int, b: ExamPatch):
+    if b.subject is None and b.date is None:
+        raise HTTPException(422, "Ingenting å endre.")
+    if b.subject is not None and not b.subject.strip():
+        raise HTTPException(422, "Faget kan ikke være tomt.")
+    if b.date is not None:
+        if not DATE_RE.fullmatch(b.date):
+            raise HTTPException(422, "Dato må være på formen ÅÅÅÅ-MM-DD.")
+        try:
+            _d(b.date)
+        except ValueError:
+            raise HTTPException(422, "Datoen finnes ikke.")
+    with db.conn() as c:
+        row = c.execute("SELECT subject, exam_date FROM exams WHERE id=?", (eid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Prøven finnes ikke")
+        ns = b.subject.strip() if b.subject is not None else row["subject"]
+        nd = b.date if b.date is not None else row["exam_date"]
+        dup = c.execute("SELECT id FROM exams WHERE lower(subject)=lower(?) AND exam_date=? AND id<>?", (ns, nd, eid)).fetchone()
+        if dup:
+            raise HTTPException(409, "Denne prøven er allerede lagt inn.")
+        c.execute("UPDATE exams SET subject=?, exam_date=? WHERE id=?", (ns, nd, eid))
+    return {"ok": True, "id": eid, "subject": ns, "date": nd}
+
+
 @router.delete("/api/school/exams/{eid}")
 def del_exam(eid: int):
     with db.conn() as c:
