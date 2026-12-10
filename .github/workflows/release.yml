@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.17.0: Rediger prøve med dobbeltklikk (fag og dato, også i nedtellingen). Huke av lekser direkte i Ukeplan. Ny knapp: Flytt forfalte lekser til i dag. Målkarakter per fag: sett et mål (1-6) og se om snittet er over eller under, rett i Prøvenedtelling."
+          releaseBody: "2.18.0: Studieplan-knapp på prøver: skriv inn emner, så lager NEXUS en fordelt øvingsplan med oppgaver i Notater frem til prøvedagen. Ukeplan kan nå bla til forrige og neste uke, og Kopier-knappen kopierer akkurat den uka du ser på. Enter legger til prøve."
           releaseDraft: false
           prerelease: false
