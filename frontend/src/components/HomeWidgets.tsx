@@ -216,6 +216,16 @@ export function ExamsCard() {
   useEffect(() => { load(); }, []);
   useSchoolSync(load);
   const gradeFor = (eid: number) => gr?.grades.find((g) => g.exam_id === eid)?.grade;
+  const [planMsg, setPlanMsg] = useState("");
+  const makePlan = (e: Exam) => {
+    const n = window.prompt(`Emner til ${e.subject}-prøven ${fmt(e.date)} (kommaseparert)`);
+    if (!n || !n.trim()) return;
+    const topics = n.split(",").map((x) => x.trim()).filter(Boolean);
+    if (!topics.length) return;
+    schoolApi.studyPlan(topics, e.date, e.subject)
+      .then((r) => { setPlanMsg(`Studieplan laget: ${r.added} oppgaver i Notater.`); setTimeout(() => setPlanMsg(""), 4000); })
+      .catch(() => { setPlanMsg("Kunne ikke lage studieplan."); setTimeout(() => setPlanMsg(""), 4000); });
+  };
   const editSubj = (e: Exam) => { const n = window.prompt("Endre fag", e.subject); if (n && n.trim() && n.trim() !== e.subject) schoolApi.patchExam(e.id, { subject: n.trim() }).then(load).catch(() => {}); };
   const editDate = (e: Exam) => { const n = window.prompt("Endre dato (ÅÅÅÅ-MM-DD)", e.date); if (n && /^\d{4}-\d{2}-\d{2}$/.test(n.trim()) && n.trim() !== e.date) schoolApi.patchExam(e.id, { date: n.trim() }).then(load).catch(() => {}); };
   const setGrade = (eid: number, g: number) => schoolApi.addGrade(g, eid).then(() => { setGrading(null); load(); }).catch(() => setGrading(null));
@@ -236,10 +246,11 @@ export function ExamsCard() {
       {next && (
         <div className="mt-3 flex items-end gap-3">
           <div className={`text-4xl font-semibold tabular-nums ${next.days_left === 0 ? "text-rose-600" : next.days_left <= 2 ? "text-rose-600" : next.days_left <= 5 ? "text-amber-600" : ""}`}>{next.days_left === 0 ? "I dag" : next.days_left}</div>
-          <div className="flex items-center gap-1.5 pb-1 text-xs text-white/65"><SubjectDot subject={next.subject} />
+          <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs text-white/65"><SubjectDot subject={next.subject} />
             {next.days_left === 0
               ? <><span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span><span> er i dag. Lykke til!</span></>
-              : <><span>{next.days_left === 1 ? "dag til " : "dager til "}</span><span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span><span> (</span><span title="Dobbeltklikk for å endre dato" onDoubleClick={() => editDate(next)}>{fmt(next.date)}</span><span>)</span></>}</div>
+              : <span>{next.days_left === 1 ? "dag til " : "dager til "}<span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span> (<span title="Dobbeltklikk for å endre dato" className="whitespace-nowrap" onDoubleClick={() => editDate(next)}>{fmt(next.date)}</span>)</span>}
+            <button title="Lag studieplan frem til prøven" data-plan={next.id} onClick={() => makePlan(next)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] transition hover:bg-white/20">Studieplan</button></div>
         </div>)}
       <div className="mt-3 space-y-1.5">
         {exams.slice(next ? 1 : 0, 4).map((e) => (
@@ -247,6 +258,7 @@ export function ExamsCard() {
             <SubjectDot subject={e.subject} />
             <span className="truncate" title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(e)}>{e.subject}</span>
             <span className="ml-auto flex-none text-xs text-white/55" title="Dobbeltklikk for å endre dato" onDoubleClick={() => editDate(e)}>{fmt(e.date)} · {when(e.days_left)}</span>
+            {e.days_left > 0 && <button title="Lag studieplan frem til prøven" data-plan={e.id} onClick={() => makePlan(e)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/60 transition hover:bg-white/20">Studieplan</button>}
             {e.days_left < 0 && (gradeFor(e.id) ? (
               <span className="flex-none rounded-full bg-emerald-600/25 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Karakter {gradeFor(e.id)}</span>
             ) : grading === e.id ? (
@@ -272,6 +284,7 @@ export function ExamsCard() {
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
         <button className="btn-primary !px-3" onClick={add} disabled={!subj.trim() || !date} title="Legg til"><Plus size={15} /></button>
       </div>
+      {planMsg && <div className="mt-2 text-xs text-emerald-700">{planMsg}</div>}
       {err && <div className="mt-2 text-xs text-rose-700">{err}</div>}
     </div>);
 }
@@ -371,6 +384,8 @@ export function HomeworkCard() {
 export function WeekPlanCard() {
   const [hw, setHw] = useState<Homework[] | null>(null);
   const [ex, setEx] = useState<Exam[] | null>(null);
+  const [off, setOff] = useState(0);
+  const [copiedW, setCopiedW] = useState(false);
   const load = () => {
     schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
     schoolApi.exams().then((r) => setEx(r.exams)).catch(() => setEx([]));
@@ -379,26 +394,40 @@ export function WeekPlanCard() {
   useSchoolSync(load);
   if (!hw || !ex) return null;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const mon = new Date(today); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const mon = new Date(today); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7) + off * 7);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const todayIso = iso(today);
   const open = hw.filter((h) => !h.done);
-  const overdue = open.filter((h) => h.due < todayIso);
+  const overdue = off === 0 ? open.filter((h) => h.due < todayIso) : [];
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return d; });
   const sun = iso(days[6]);
   const inWeek = open.filter((h) => h.due >= iso(mon) && h.due <= sun);
   const exWeek = ex.filter((e) => e.date >= iso(mon) && e.date <= sun);
-  if (inWeek.length === 0 && exWeek.length === 0 && overdue.length === 0) return null;
+  // skjul kortet kun naar det ikke finnes noe aa vise i noen uke; ellers vises rutenettet slik at man kan bla
+  const anyExFuture = ex.some((e) => e.days_left >= 0);
+  if (inWeek.length === 0 && exWeek.length === 0 && overdue.length === 0 && off === 0 && open.length === 0 && !anyExFuture) return null;
   const names = ["man", "tir", "ons", "tor", "fre", "lør", "søn"];
   const thu = new Date(mon); thu.setDate(thu.getDate() + 3);
   const jan4 = new Date(thu.getFullYear(), 0, 4);
   const mon1 = new Date(jan4); mon1.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
   const wk = Math.round((mon.getTime() - mon1.getTime()) / (7 * 864e5)) + 1;
+  const copyViewedWeek = async () => {
+    try {
+      const txt = await schoolApi.exportWeek(iso(mon));
+      try { await navigator.clipboard.writeText(txt); } catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+      setCopiedW(true); setTimeout(() => setCopiedW(false), 1800);
+    } catch { /* ignorer */ }
+  };
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
       <div className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} />Ukeplan
         {overdue.length > 0 && <span className="rounded-full bg-rose-600/20 px-2 py-0.5 text-xs font-normal text-rose-600">{overdue.length} forfalt</span>}
-        <span className="ml-auto text-xs font-normal text-white/60">uke {wk}</span></div>
+        <button title="Kopier vist uke som tekst" data-copyweek onClick={copyViewedWeek} className="flex items-center gap-1 text-xs font-normal text-white/60 transition hover:text-white">{copiedW ? <><Check size={12} className="text-emerald-600" />Kopiert!</> : <><ClipboardCopy size={12} />Kopier</>}</button>
+        <span className="ml-auto flex items-center gap-1 text-xs font-normal text-white/60">
+          <button title="Forrige uke" data-weekprev onClick={() => setOff(off - 1)} className="rounded-full bg-white/10 px-1.5 py-0.5 transition hover:bg-white/20">&lsaquo;</button>
+          <button data-weektoday onClick={() => setOff(0)} className={`rounded-full px-1.5 py-0.5 tabular-nums transition ${off === 0 ? "" : "bg-nx-blue/20 text-nx-blue hover:bg-nx-blue/30"}`}>uke {wk}</button>
+          <button title="Neste uke" data-weeknext onClick={() => setOff(off + 1)} className="rounded-full bg-white/10 px-1.5 py-0.5 transition hover:bg-white/20">&rsaquo;</button>
+        </span></div>
       <div className="mt-3 grid grid-cols-7 gap-1.5">
         {days.map((d, i) => {
           const ds = iso(d); const isToday = ds === todayIso;
