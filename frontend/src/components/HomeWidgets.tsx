@@ -280,8 +280,8 @@ export function ExamsCard() {
               {s.subject} {s.avg.toFixed(1).replace(".", ",")}{s.target ? ` · mål ${s.target}` : ""}</button>))}
         </div>)}
       <div className="mt-3 flex gap-2">
-        <input value={subj} onChange={(e) => setSubj(e.target.value)} maxLength={60} placeholder="Fag, f.eks. Matte" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
+        <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag, f.eks. Matte" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
         <button className="btn-primary !px-3" onClick={add} disabled={!subj.trim() || !date} title="Legg til"><Plus size={15} /></button>
       </div>
       {planMsg && <div className="mt-2 text-xs text-emerald-700">{planMsg}</div>}
