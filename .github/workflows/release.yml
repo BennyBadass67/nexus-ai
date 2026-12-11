@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.18.0: Studieplan-knapp på prøver: skriv inn emner, så lager NEXUS en fordelt øvingsplan med oppgaver i Notater frem til prøvedagen. Ukeplan kan nå bla til forrige og neste uke, og Kopier-knappen kopierer akkurat den uka du ser på. Enter legger til prøve."
+          releaseBody: "2.19.0: Legg til og rediger notater på lekser. Kryss av forfalte lekser direkte i Ukeplan, og se hvor mange lekser du har gjort denne uka."
           releaseDraft: false
           prerelease: false
