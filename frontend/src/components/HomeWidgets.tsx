@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays, CalendarClock } from "lucide-react";
+import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays, CalendarClock, Pencil } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
 import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, SCHOOL_EVENT, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
@@ -292,14 +292,14 @@ export function ExamsCard() {
 export function HomeworkCard() {
   const [hw, setHw] = useState<Homework[] | null>(null);
   const [subj, setSubj] = useState(""); const [title, setTitle] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
-  const [rep, setRep] = useState(false); const [copied, setCopied] = useState(false);
+  const [rep, setRep] = useState(false); const [copied, setCopied] = useState(false); const [note, setNote] = useState("");
   const [filter, setFilter] = useState<string | null>(null);
   const load = () => schoolApi.homework().then((r) => setHw(r.homework)).catch(() => setHw([]));
   useEffect(() => { load(); }, []);
   useSchoolSync(load);
   const add = () => {
     if (!subj.trim() || !title.trim() || !date) return;
-    schoolApi.addHomework(subj.trim(), title.trim(), date, rep).then(() => { setSubj(""); setTitle(""); setDate(""); setRep(false); setErr(""); load(); })
+    schoolApi.addHomework(subj.trim(), title.trim(), date, rep, note.trim()).then(() => { setSubj(""); setTitle(""); setDate(""); setRep(false); setNote(""); setErr(""); load(); })
       .catch((e) => { try { setErr(JSON.parse(String(e.message).replace(/^\d+ /, ""))?.detail || "Kunne ikke lagre."); } catch { setErr("Kunne ikke lagre."); } });
   };
   const copyWeek = async () => {
@@ -334,9 +334,11 @@ export function HomeworkCard() {
         className={`grid h-5 w-5 flex-none place-items-center rounded-full border transition ${h.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-white/45 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white"}`}>
         <Check size={11} strokeWidth={3} className={h.done ? "" : "opacity-0 hover:opacity-100"} /></button>
       <SubjectDot subject={h.subject} />
-      <span className="truncate" title="Dobbeltklikk for å endre" onDoubleClick={() => { if (h.done) return; const n = window.prompt("Endre lekse", h.title); if (n && n.trim() && n.trim() !== h.title) schoolApi.renameHomework(h.id, n.trim()).then(load).catch(() => {}); }}><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span></span>
+      <span className="truncate" title="Dobbeltklikk for å endre" onDoubleClick={() => { if (h.done) return; const n = window.prompt("Endre lekse", h.title); if (n && n.trim() && n.trim() !== h.title) schoolApi.renameHomework(h.id, n.trim()).then(load).catch(() => {}); }}><span className="font-medium">{h.subject}</span><span className="text-white/60"> · {h.title}</span>{h.note && <span className="text-white/40"> · {h.note}</span>}</span>
       {h.repeat_weekly && <Repeat size={12} className="flex-none text-white/45" aria-label="Gjentas hver uke" />}
       {!h.done && <span className={`ml-auto flex-none text-xs ${h.days_left < 0 ? "text-rose-600" : h.days_left === 0 ? "font-medium text-amber-600" : "text-white/55"}`}>{fmt(h.due)} · {when(h.days_left)}</span>}
+      <button title={h.note ? "Endre notat" : "Legg til notat"} data-note={h.id} className="flex-none text-white/40 transition hover:text-nx-blue"
+        onClick={() => { const n = window.prompt("Notat til leksen (tomt for å fjerne)", h.note); if (n === null) return; const v = n.trim(); if (v !== h.note) schoolApi.noteHomework(h.id, v).then(load).catch(() => {}); }}><Pencil size={12} /></button>
       {!h.done && <button title="Utsett 1 dag" data-postpone={h.id} className="flex-none text-white/40 transition hover:text-nx-blue"
         onClick={() => { const base = h.days_left < 0 ? new Date() : new Date(h.due + "T12:00:00"); base.setDate(base.getDate() + 1); const due = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`; schoolApi.postponeHomework(h.id, due).then(load).catch(() => {}); }}><CalendarClock size={13} /></button>}
       <button title="Fjern" className={`flex-none text-white/40 transition hover:text-rose-600 ${h.done ? "" : ""}`} onClick={() => schoolApi.delHomework(h.id).then(load)}><Trash2 size={13} /></button>
@@ -351,6 +353,7 @@ export function HomeworkCard() {
         <div className="mt-2" title="Lekser med frist denne uka" data-weekprogress>
           <div className="flex justify-between text-[11px] text-white/60"><span>Denne uka</span><span>{weekDone} av {weekHw.length} gjort</span></div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-emerald-600 transition-all duration-700" style={{ width: `${(weekDone / weekHw.length) * 100}%` }} /></div>
+          {weekDone === weekHw.length && <div data-weekdone className="animate-rise mt-1.5 text-xs font-medium text-emerald-700">Alt gjort denne uka - godt jobbet!</div>}
         </div>)}
       {subjects.length >= 2 && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
@@ -369,6 +372,7 @@ export function HomeworkCard() {
         <div className="flex gap-1.5 text-[11px]">{([["I dag", 0], ["I morgen", 1], ["Om en uke", 7]] as [string, number][]).map(([l, n]) => (
           <button key={l} data-quick={n} onClick={() => { const d = new Date(); d.setDate(d.getDate() + n); setDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); }} className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-white/70 transition hover:bg-white/15">{l}</button>))}</div>
         <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={200} placeholder="Ny lekse, f.eks. Side 40-42" className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
+        <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={200} placeholder="Detaljer (valgfritt), f.eks. Gjøres sammen med Ole" className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs outline-none focus:border-nx-blue/60" />
         <div className="flex gap-2">
           <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none [color-scheme:dark] focus:border-nx-blue/60" />
@@ -451,11 +455,16 @@ export function WeekCard({ go }: { go: (p: string) => void }) {
   const [fo, setFo] = useState<FocusStats | null>(null);
   const [ex, setEx] = useState<Exam[] | null>(null);
   const [hw, setHw] = useState<number | null>(null);
+  const [hwDone, setHwDone] = useState(0);
   const load = () => {
     schoolApi.stats().then(setSt).catch(() => {});
     schoolApi.focusStats().then(setFo).catch(() => {});
     schoolApi.exams().then((r) => setEx(r.exams.filter((e) => e.days_left >= 0 && e.days_left <= 7))).catch(() => {});
-    schoolApi.homework().then((r) => setHw(r.homework.filter((h) => !h.done && h.days_left >= 0 && h.days_left <= 7).length)).catch(() => {});
+    schoolApi.homework().then((r) => {
+      setHw(r.homework.filter((h) => !h.done && h.days_left >= 0 && h.days_left <= 7).length);
+      const t0 = new Date(); t0.setHours(0, 0, 0, 0); t0.setDate(t0.getDate() - ((t0.getDay() + 6) % 7));
+      setHwDone(r.homework.filter((h) => h.done && h.done_at && h.done_at * 1000 >= t0.getTime()).length);
+    }).catch(() => {});
   };
   useEffect(() => { load(); }, []);
   useSchoolSync(load);
@@ -464,7 +473,7 @@ export function WeekCard({ go }: { go: (p: string) => void }) {
   const fmin = fo?.week_min ?? 0;
   const soon = ex ?? [];
   const hwc = hw ?? 0;
-  if (reps === 0 && fmin === 0 && soon.length === 0 && hwc === 0) return null;
+  if (reps === 0 && fmin === 0 && soon.length === 0 && hwc === 0 && hwDone === 0) return null;
   const tile = (v: string, l: string, to: string) => (
     <button key={l} onClick={() => go(to)} className="glass-soft flex min-h-[72px] flex-col rounded-2xl p-3.5 text-left transition hover:-translate-y-0.5 hover:brightness-105">
       <div className="text-2xl font-semibold tabular-nums">{v}</div><div className="mt-auto text-xs text-white/65">{l}</div></button>);
@@ -476,6 +485,6 @@ export function WeekCard({ go }: { go: (p: string) => void }) {
         {tile(fmin >= 60 ? `${Math.floor(fmin / 60)} t ${fmin % 60} m` : `${fmin} m`, "fokusert", "home")}
         {tile(String(soon.length), soon.length === 1 ? "prøve innen 7 dager" : "prøver innen 7 dager", "study")}
       </div>
-      {(soon.length > 0 || hwc > 0) && <div className="mt-3 truncate text-xs text-white/60">{soon.length > 0 && <>Neste: {soon.map((e) => `${e.subject} ${e.days_left === 0 ? "i dag" : e.days_left === 1 ? "i morgen" : `om ${e.days_left} d`}`).join(" · ")}</>}{soon.length > 0 && hwc > 0 && " · "}{hwc > 0 && `${hwc} ${hwc === 1 ? "lekse" : "lekser"} innen 7 dager`}</div>}
+      {(soon.length > 0 || hwc > 0 || hwDone > 0) && <div data-hwdone className="mt-3 truncate text-xs text-white/60">{soon.length > 0 && <>Neste: {soon.map((e) => `${e.subject} ${e.days_left === 0 ? "i dag" : e.days_left === 1 ? "i morgen" : `om ${e.days_left} d`}`).join(" · ")}</>}{soon.length > 0 && (hwc > 0 || hwDone > 0) && " · "}{hwc > 0 && `${hwc} ${hwc === 1 ? "lekse" : "lekser"} innen 7 dager`}{hwc > 0 && hwDone > 0 && " · "}{hwDone > 0 && `${hwDone} gjort denne uka`}</div>}
     </div>);
 }

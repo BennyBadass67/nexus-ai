@@ -251,6 +251,8 @@ with db.conn() as _c:
                         CREATE INDEX IF NOT EXISTS homework_due ON homework(due);""")
     if "repeat_weekly" not in {r["name"] for r in _c.execute("PRAGMA table_info(homework)").fetchall()}:
         _c.execute("ALTER TABLE homework ADD COLUMN repeat_weekly INTEGER NOT NULL DEFAULT 0")
+    if "note" not in {r["name"] for r in _c.execute("PRAGMA table_info(homework)").fetchall()}:
+        _c.execute("ALTER TABLE homework ADD COLUMN note TEXT NOT NULL DEFAULT ''")
 
 
 class HomeworkIn(BaseModel):
@@ -258,17 +260,20 @@ class HomeworkIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     due: str
     repeat_weekly: bool = False
+    note: str = Field(default="", max_length=200)
 
 
 class HomeworkPatch(BaseModel):
     done: bool | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
     due: str | None = None
+    note: str | None = Field(default=None, max_length=200)
 
 
 def _hw_row(r, today: _date) -> dict:
-    return {"id": r["id"], "subject": r["subject"], "title": r["title"], "due": r["due"],
-            "done": bool(r["done"]), "repeat_weekly": bool(r["repeat_weekly"]), "days_left": (_d(r["due"]) - today).days}
+    return {"id": r["id"], "subject": r["subject"], "title": r["title"], "due": r["due"], "note": r["note"] or "",
+            "done": bool(r["done"]), "repeat_weekly": bool(r["repeat_weekly"]), "done_at": r["done_at"],
+            "days_left": (_d(r["due"]) - today).days}
 
 
 @router.get("/api/school/homework")
@@ -276,7 +281,7 @@ def list_homework(date: str | None = None):
     """Alle lekser: apne forst (naermeste frist forst), deretter ferdige."""
     today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
     with db.conn() as c:
-        rows = c.execute("SELECT id, subject, title, due, done, repeat_weekly FROM homework ORDER BY done, due, id").fetchall()
+        rows = c.execute("SELECT id, subject, title, due, done, done_at, repeat_weekly, note FROM homework ORDER BY done, due, id").fetchall()
     return {"homework": [_hw_row(r, today) for r in rows]}
 
 
@@ -294,15 +299,15 @@ def add_homework(b: HomeworkIn):
                         (b.subject.strip(), b.title.strip(), b.due)).fetchone()
         if dup:
             raise HTTPException(409, "Denne leksen er allerede lagt inn.")
-        hid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,?)",
-                        (b.subject.strip(), b.title.strip(), b.due, time.time(), 1 if b.repeat_weekly else 0)).lastrowid
-    return {"id": hid, "subject": b.subject.strip(), "title": b.title.strip(), "due": b.due, "done": False, "repeat_weekly": b.repeat_weekly}
+        hid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly,note) VALUES(?,?,?,?,?,?)",
+                        (b.subject.strip(), b.title.strip(), b.due, time.time(), 1 if b.repeat_weekly else 0, b.note.strip())).lastrowid
+    return {"id": hid, "subject": b.subject.strip(), "title": b.title.strip(), "due": b.due, "done": False, "repeat_weekly": b.repeat_weekly, "note": b.note.strip()}
 
 
 @router.patch("/api/school/homework/{hid}")
 def patch_homework(hid: int, b: HomeworkPatch):
     import time
-    if b.done is None and b.title is None and b.due is None:
+    if b.done is None and b.title is None and b.due is None and b.note is None:
         raise HTTPException(422, "Ingenting å endre.")
     nxt = None
     with db.conn() as c:
@@ -320,15 +325,17 @@ def patch_homework(hid: int, b: HomeworkPatch):
             except ValueError:
                 raise HTTPException(422, "Datoen finnes ikke.")
             c.execute("UPDATE homework SET due=? WHERE id=?", (b.due, hid))
+        if b.note is not None:
+            c.execute("UPDATE homework SET note=? WHERE id=?", (b.note.strip(), hid))
         if b.done is not None:
             c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
             if b.done:
-                row = c.execute("SELECT subject, title, due, repeat_weekly FROM homework WHERE id=?", (hid,)).fetchone()
+                row = c.execute("SELECT subject, title, due, repeat_weekly, note FROM homework WHERE id=?", (hid,)).fetchone()
                 if row and row["repeat_weekly"]:
                     nd = (_d(row["due"]) + timedelta(days=7)).strftime("%Y-%m-%d")
-                    nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly) VALUES(?,?,?,?,1)",
-                                    (row["subject"], row["title"], nd, time.time())).lastrowid
-                    nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True}
+                    nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly,note) VALUES(?,?,?,?,1,?)",
+                                    (row["subject"], row["title"], nd, time.time(), row["note"])).lastrowid
+                    nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True, "note": row["note"]}
     return {"ok": True, "next": nxt}
 
 

@@ -277,7 +277,7 @@ export const todayApi = { get: () => { const d = new Date(); const ds = `${d.get
 
 export type StudyStats = { today: number; streak: number; last7: { day: string; n: number }[]; total: number; good_pct_7d: number | null };
 export type Exam = { id: number; subject: string; date: string; days_left: number };
-export type Homework = { id: number; subject: string; title: string; due: string; done: boolean; repeat_weekly: boolean; days_left: number };
+export type Homework = { id: number; subject: string; title: string; due: string; note: string; done: boolean; done_at: number | null; repeat_weekly: boolean; days_left: number };
 export type Grade = { id: number; subject: string; grade: number; exam_id: number | null; note: string; created_at: number };
 export type GradeSummary = { subject: string; avg: number; count: number; latest: number; target: number | null };
 export type FocusStats = { today_sessions: number; today_min: number; streak: number; last7: { day: string; min: number }[]; week_min: number; total_sessions: number; total_min: number };
@@ -295,10 +295,11 @@ export const schoolApi = {
   delExam: (id: number) => bump(j<{ ok: boolean }>("/api/school/exams/" + id, { method: "DELETE" })),
   patchExam: (id: number, b: { subject?: string; date?: string }) => bump(j<{ ok: boolean }>("/api/school/exams/" + id, { method: "PATCH", headers: J, body: JSON.stringify(b) })),
   homework: () => j<{ homework: Homework[] }>("/api/school/homework?date=" + localDay()),
-  addHomework: (subject: string, title: string, due: string, repeatWeekly = false) => bump(j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due, repeat_weekly: repeatWeekly }) })),
+  addHomework: (subject: string, title: string, due: string, repeatWeekly = false, note = "") => bump(j<Homework>("/api/school/homework", { method: "POST", headers: J, body: JSON.stringify({ subject, title, due, repeat_weekly: repeatWeekly, note }) })),
   renameHomework: (id: number, title: string) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ title }) })),
   patchHomework: (id: number, done: boolean) => bump(j<{ ok: boolean; next: Homework | null }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ done }) })),
   postponeHomework: (id: number, due: string) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ due }) })),
+  noteHomework: (id: number, note: string) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ note }) })),
   exportWeek: async (date?: string) => { const r = await fetch("/api/school/export?date=" + (date ?? localDay())); if (!r.ok) throw new Error(String(r.status)); return r.text(); },
   delHomework: (id: number) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" })),
   grades: () => j<{ grades: Grade[]; summary: GradeSummary[] }>("/api/school/grades"),

@@ -354,3 +354,27 @@ def test_grade_targets():
     assert client.delete("/api/school/targets/Fransk").status_code == 404
     s2 = next(x for x in client.get("/api/school/grades").json()["summary"] if x["subject"] == "Fransk")
     assert s2["target"] is None
+
+
+def test_homework_note():
+    # v2.19.0: valgfritt notat per lekse (f.eks. "gjøres sammen med Ole")
+    r = client.post("/api/school/homework", json={"subject": "Matte", "title": "Side 60", "due": "2026-12-12", "note": "Gjøres sammen med Ole"})
+    assert r.status_code == 201 and r.json()["note"] == "Gjøres sammen med Ole"
+    hid = r.json()["id"]
+    h = next(x for x in client.get("/api/school/homework").json()["homework"] if x["id"] == hid)
+    assert h["note"] == "Gjøres sammen med Ole" and "done_at" in h
+    # legg til/endre/fjern notat via PATCH
+    r2 = client.post("/api/school/homework", json={"subject": "Norsk", "title": "Les", "due": "2026-12-12"})
+    hid2 = r2.json()["id"]
+    assert r2.json()["note"] == ""
+    assert client.patch(f"/api/school/homework/{hid2}", json={"note": "Kap 4-5"}).status_code == 200
+    assert next(x for x in client.get("/api/school/homework").json()["homework"] if x["id"] == hid2)["note"] == "Kap 4-5"
+    assert client.patch(f"/api/school/homework/{hid2}", json={"note": ""}).status_code == 200
+    assert next(x for x in client.get("/api/school/homework").json()["homework"] if x["id"] == hid2)["note"] == ""
+    assert client.patch(f"/api/school/homework/{hid2}", json={"note": "x" * 201}).status_code == 422
+    # ukentlig lekse arver notatet
+    r3 = client.post("/api/school/homework", json={"subject": "Gym", "title": "Innlevering", "due": "2026-12-12", "repeat_weekly": True, "note": "Husk gympose"})
+    p3 = client.patch(f"/api/school/homework/{r3.json()['id']}", json={"done": True})
+    assert p3.json()["next"]["note"] == "Husk gympose"
+    client.delete(f"/api/school/homework/{p3.json()['next']['id']}")
+    client.delete(f"/api/school/homework/{hid}"); client.delete(f"/api/school/homework/{hid2}"); client.delete(f"/api/school/homework/{r3.json()['id']}")
