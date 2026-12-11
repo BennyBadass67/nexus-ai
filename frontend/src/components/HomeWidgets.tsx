@@ -432,6 +432,11 @@ export function WeekPlanCard() {
           <button data-weektoday onClick={() => setOff(0)} className={`rounded-full px-1.5 py-0.5 tabular-nums transition ${off === 0 ? "" : "bg-nx-blue/20 text-nx-blue hover:bg-nx-blue/30"}`}>uke {wk}</button>
           <button title="Neste uke" data-weeknext onClick={() => setOff(off + 1)} className="rounded-full bg-white/10 px-1.5 py-0.5 transition hover:bg-white/20">&rsaquo;</button>
         </span></div>
+      {overdue.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-medium uppercase tracking-wide text-rose-600">Forfalt</span>
+          {overdue.map((h) => <button key={"o" + h.id} title={`${h.subject}: ${h.title} - klikk for å merke som ferdig`} data-overduechip={h.id} onClick={() => schoolApi.patchHomework(h.id, true).then(load).catch(() => {})} className="flex items-center gap-1 rounded-md bg-rose-600/15 px-1.5 py-0.5 text-[10px] text-rose-600 transition hover:bg-emerald-600/30 hover:text-white"><SubjectDot subject={h.subject} /><span className="max-w-[140px] truncate">{h.title}</span></button>)}
+        </div>)}
       <div className="mt-3 grid grid-cols-7 gap-1.5">
         {days.map((d, i) => {
           const ds = iso(d); const isToday = ds === todayIso;
