@@ -250,7 +250,7 @@ export function ExamsCard() {
             {next.days_left === 0
               ? <><span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span><span> er i dag. Lykke til!</span></>
               : <span>{next.days_left === 1 ? "dag til " : "dager til "}<span title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(next)}>{next.subject}</span> (<span title="Dobbeltklikk for å endre dato" className="whitespace-nowrap" onDoubleClick={() => editDate(next)}>{fmt(next.date)}</span>)</span>}
-            <button title="Lag studieplan frem til prøven" data-plan={next.id} onClick={() => makePlan(next)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] transition hover:bg-white/20">Studieplan</button></div>
+            {next.days_left > 0 && <button title="Lag studieplan frem til prøven" data-plan={next.id} onClick={() => makePlan(next)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] transition hover:bg-white/20">Studieplan</button>}</div>
         </div>)}
       <div className="mt-3 space-y-1.5">
         {exams.slice(next ? 1 : 0, 4).map((e) => (

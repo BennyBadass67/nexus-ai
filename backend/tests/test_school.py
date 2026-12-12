@@ -54,6 +54,20 @@ def test_build_plan_rules():
     assert {i["due"] for i in one} == {"2031-05-01"}
 
 
+def test_short_plan_keeps_all_topics_and_final_review():
+    topics = [f"[Emne {i:02d}]" for i in range(1, 31)]
+    start = date(2031, 5, 1)
+    for days in (1, 2, 5):
+        items = school.build_plan(topics, start, start + timedelta(days=days))
+        reading = [item["text"] for item in items if item["text"].startswith("Les og lag kort:")]
+        assert all(sum(t in text for text in reading) == 1 for t in topics)
+        assert items[-1]["due"] == (start + timedelta(days=days - 1)).isoformat()
+        assert "Repeter alt" in items[-1]["text"]
+        for due in {item["due"] for item in items}:
+            assert sum(item["due"] == due for item in items) <= 3
+    assert client.post("/api/study/plan", json={"topics": [" ", ""], "start_date": "2031-05-01", "exam_date": "2031-05-02"}).status_code == 422
+
+
 def test_plan_endpoint_preview_commit_and_errors():
     body = {"topics": ["Brøk", "Likninger"], "exam_date": "2031-06-10", "start_date": "2031-06-01", "subject": "Mat"}
     pv = client.post("/api/study/plan", json=body).json()
@@ -378,3 +392,27 @@ def test_homework_note():
     assert p3.json()["next"]["note"] == "Husk gympose"
     client.delete(f"/api/school/homework/{p3.json()['next']['id']}")
     client.delete(f"/api/school/homework/{hid}"); client.delete(f"/api/school/homework/{hid2}"); client.delete(f"/api/school/homework/{r3.json()['id']}")
+
+
+def test_weekly_homework_completion_is_idempotent(monkeypatch):
+    r = client.post("/api/school/homework", json={"subject": "Musikk", "title": "Øv på sangen", "due": "2032-02-10", "repeat_weekly": True})
+    assert r.status_code == 201
+    hid = r.json()["id"]
+    url = f"/api/school/homework/{hid}"
+    first = client.patch(url, json={"done": True})
+    assert first.status_code == 200
+    child = first.json()["next"]
+    def listed():
+        return {h["id"]: h for h in client.get("/api/school/homework").json()["homework"]}
+    stamp = listed()[hid]["done_at"]
+    with monkeypatch.context() as clock:
+        clock.setattr(time, "time", lambda: stamp + 3600)
+        retry = client.patch(url, json={"done": True})
+        assert retry.status_code == 200 and retry.json()["next"] is None
+    assert listed()[hid]["done_at"] == stamp
+    assert client.patch(url, json={"done": False}).status_code == 200
+    assert listed()[hid]["done_at"] is None
+    assert client.patch(url, json={"done": True}).json()["next"] is None
+    assert [h["id"] for h in listed().values() if h["title"] == "Øv på sangen" and h["due"] == "2032-02-17"] == [child["id"]]
+    for item in (hid, child["id"]):
+        assert client.delete(f"/api/school/homework/{item}").status_code == 200

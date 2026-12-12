@@ -259,7 +259,7 @@ function StatsStrip() {
 function Plan() {
   const [topics, setTopics] = useState(""); const [exam, setExam] = useState(""); const [subj, setSubj] = useState("");
   const [exams, setExams] = useState<Exam[]>([]);
-  useEffect(() => { schoolApi.exams().then((r) => setExams(r.exams.filter((e) => e.days_left >= 0))).catch(() => {}); }, []);
+  useEffect(() => { schoolApi.exams().then((r) => setExams(r.exams.filter((e) => e.days_left > 0))).catch(() => {}); }, []);
   const [items, setItems] = useState<{ due: string; text: string }[] | null>(null); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
   const list = () => topics.split("\n").map((t) => t.trim()).filter(Boolean);
   const go = async (commit: boolean) => {

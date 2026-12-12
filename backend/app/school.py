@@ -55,29 +55,36 @@ class PlanIn(BaseModel):
 
 
 def build_plan(topics: list[str], start: _date, exam: _date, subject: str = "") -> list[dict]:
-    """Ren logikk. Hvert emne: 'Les' en dag, 'Repeter' 2 dager senere (hvis det er tid). Siste dag før prøven: repetisjon av alt.
-    Emnene fordeles jevnt, og hver dag får maks 2 oppgaver."""
-    days = (exam - start).days          # dager fra start til dagen før prøven er start..exam-1
+    """Keep every topic, grouping reading tasks when there are few days left."""
+    days = (exam - start).days
     if days < 1:
         raise ValueError("Prøvedatoen må være etter startdatoen.")
+    topics = list(dict.fromkeys(t.strip() for t in topics if t.strip()))
+    if not topics:
+        raise ValueError("Skriv inn minst ett emne.")
     pre = f"{subject}: " if subject else ""
-    topics = [t.strip() for t in topics if t.strip()]
     last = exam - timedelta(days=1)
-    read_days = max(1, days - 1) if days > 1 else 1
+    read_days = max(1, days - 1)
+    reading: dict[_date, list[str]] = {}
+    for i, topic in enumerate(topics):
+        d = start + timedelta(days=i * read_days // len(topics))
+        reading.setdefault(d, []).append(topic)
     plan: dict[_date, list[str]] = {}
-    for i, t in enumerate(topics):
-        off = int(i * read_days / len(topics))
-        d = start + timedelta(days=off)
-        plan.setdefault(d, []).append(f"{pre}Les og lag kort: {t}")
-        r = d + timedelta(days=2)
-        if r < last:
-            plan.setdefault(r, []).append(f"{pre}Repeter: {t}")
+    for d, group in reading.items():
+        if len(group) <= 2:
+            plan[d] = [f"{pre}Les og lag kort: {topic}" for topic in group]
+        else:
+            plan[d] = [f"{pre}Les og lag kort: {'; '.join(group)}"]
+    for d, group in reading.items():
+        review_day = d + timedelta(days=2)
+        if review_day < last:
+            tasks = plan.setdefault(review_day, [])
+            if len(tasks) + len(group) <= 3:
+                tasks.extend(f"{pre}Repeter: {topic}" for topic in group)
+            else:
+                tasks.append(f"{pre}Repeter: {'; '.join(group)}")
     plan.setdefault(last, []).append(f"{pre}Repeter alt fra start til slutt, øv på alle kortene")
-    out = []
-    for d in sorted(plan):
-        for task in plan[d][:3]:
-            out.append({"due": d.strftime("%Y-%m-%d"), "text": task})
-    return out
+    return [{"due": d.isoformat(), "text": task} for d in sorted(plan) for task in plan[d]]
 
 
 @router.post("/api/study/plan")
@@ -328,14 +335,19 @@ def patch_homework(hid: int, b: HomeworkPatch):
         if b.note is not None:
             c.execute("UPDATE homework SET note=? WHERE id=?", (b.note.strip(), hid))
         if b.done is not None:
-            c.execute("UPDATE homework SET done=?, done_at=? WHERE id=?", (1 if b.done else 0, time.time() if b.done else None, hid))
-            if b.done:
+            # Only a real state transition can create a recurrence or change its completion time.
+            changed = c.execute("UPDATE homework SET done=?, done_at=? WHERE id=? AND done<>?",
+                                (int(b.done), time.time() if b.done else None, hid, int(b.done))).rowcount
+            if b.done and changed:
                 row = c.execute("SELECT subject, title, due, repeat_weekly, note FROM homework WHERE id=?", (hid,)).fetchone()
                 if row and row["repeat_weekly"]:
                     nd = (_d(row["due"]) + timedelta(days=7)).strftime("%Y-%m-%d")
-                    nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly,note) VALUES(?,?,?,?,1,?)",
-                                    (row["subject"], row["title"], nd, time.time(), row["note"])).lastrowid
-                    nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True, "note": row["note"]}
+                    exists = c.execute("SELECT 1 FROM homework WHERE lower(subject)=lower(?) AND lower(title)=lower(?) AND due=? AND repeat_weekly=1",
+                                       (row["subject"], row["title"], nd)).fetchone()
+                    if not exists:
+                        nid = c.execute("INSERT INTO homework(subject,title,due,created_at,repeat_weekly,note) VALUES(?,?,?,?,1,?)",
+                                        (row["subject"], row["title"], nd, time.time(), row["note"])).lastrowid
+                        nxt = {"id": nid, "subject": row["subject"], "title": row["title"], "due": nd, "done": False, "repeat_weekly": True, "note": row["note"]}
     return {"ok": True, "next": nxt}
 
 
