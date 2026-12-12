@@ -240,6 +240,7 @@ export function ExamsCard() {
   if (!exams) return null;
   const upcoming = exams.filter((e) => e.days_left >= 0);
   const next = upcoming[0];
+  const otherExams = [...upcoming.slice(1), ...exams.filter((e) => e.days_left < 0).reverse()].slice(0, next ? 3 : 4);
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
       <div className="flex items-center gap-2 text-sm font-semibold"><Hourglass size={15} />Prøvenedtelling{exams.some((e) => e.days_left < 0) && <button className="text-xs font-normal text-white/60 underline" onClick={clearPast}>Fjern gamle</button>}<span className="ml-auto text-xs font-normal text-white/60">{upcoming.length ? `${upcoming.length} kommende` : "ingen planlagt"}</span></div>
@@ -253,10 +254,10 @@ export function ExamsCard() {
             {next.days_left > 0 && <button title="Lag studieplan frem til prøven" data-plan={next.id} onClick={() => makePlan(next)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] transition hover:bg-white/20">Studieplan</button>}</div>
         </div>)}
       <div className="mt-3 space-y-1.5">
-        {exams.slice(next ? 1 : 0, 4).map((e) => (
-          <div key={e.id} className={`flex items-center gap-2.5 text-sm ${e.days_left < 0 ? "text-white/40" : ""}`}>
+        {otherExams.map((e) => (
+          <div key={e.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${e.days_left < 0 ? "text-white/40" : ""}`}>
             <SubjectDot subject={e.subject} />
-            <span className="truncate" title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(e)}>{e.subject}</span>
+            <span className="max-w-full break-words" title="Dobbeltklikk for å endre fag" onDoubleClick={() => editSubj(e)}>{e.subject}</span>
             <span className="ml-auto flex-none text-xs text-white/55" title="Dobbeltklikk for å endre dato" onDoubleClick={() => editDate(e)}>{fmt(e.date)} · {when(e.days_left)}</span>
             {e.days_left > 0 && <button title="Lag studieplan frem til prøven" data-plan={e.id} onClick={() => makePlan(e)} className="flex-none rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/60 transition hover:bg-white/20">Studieplan</button>}
             {e.days_left < 0 && (gradeFor(e.id) ? (
