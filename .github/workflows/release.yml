@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.19.0: Legg til og rediger notater på lekser. Kryss av forfalte lekser direkte i Ukeplan, og se hvor mange lekser du har gjort denne uka."
+          releaseBody: "2.19.1: Unngår doble ukentlige lekser ved gjentatt avhuking. Korte studieplaner beholder alle emnene. Prøvenedtellingen viser kommende prøver først, uten duplikater."
           releaseDraft: false
           prerelease: false
