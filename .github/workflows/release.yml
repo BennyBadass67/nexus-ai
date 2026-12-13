@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.19.1: Unngår doble ukentlige lekser ved gjentatt avhuking. Korte studieplaner beholder alle emnene. Prøvenedtellingen viser kommende prøver først, uten duplikater."
+          releaseBody: "2.20.0: Karakterlogg i prøvenedtellingen: se og slett enkeltkarakterer per fag. Ukeplan-eksporten markerer «(i dag)» på riktig dag også når den kopieres fra ukeplan-kortet. «Fjern ferdige» og «Fjern gamle» spør før de sletter."
           releaseDraft: false
           prerelease: false

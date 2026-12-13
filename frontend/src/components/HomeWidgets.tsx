@@ -208,6 +208,7 @@ export function ExamsCard() {
   const [exams, setExams] = useState<Exam[] | null>(null);
   const [gr, setGr] = useState<{ grades: Grade[]; summary: GradeSummary[] } | null>(null);
   const [grading, setGrading] = useState<number | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const [subj, setSubj] = useState(""); const [date, setDate] = useState(""); const [err, setErr] = useState("");
   const load = () => {
     schoolApi.exams().then((r) => setExams(r.exams)).catch(() => setExams([]));
@@ -236,7 +237,7 @@ export function ExamsCard() {
   };
   const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
   const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `for ${-n} d siden` : `om ${n} dager`;
-  const clearPast = () => { Promise.all((exams ?? []).filter((e) => e.days_left < 0).map((e) => schoolApi.delExam(e.id))).then(load).catch(() => {}); };
+  const clearPast = () => { const n = (exams ?? []).filter((e) => e.days_left < 0).length; if (!window.confirm(`Fjerne ${n} ${n === 1 ? "avholdt prøve" : "avholdte prøver"}? Karakterene blir værende.`)) return; Promise.all((exams ?? []).filter((e) => e.days_left < 0).map((e) => schoolApi.delExam(e.id))).then(load).catch(() => {}); };
   if (!exams) return null;
   const upcoming = exams.filter((e) => e.days_left >= 0);
   const next = upcoming[0];
@@ -273,12 +274,27 @@ export function ExamsCard() {
         {exams.length === 0 && <div className="text-xs text-white/60">Legg inn neste prøve, så teller NEXUS ned for deg.</div>}
       </div>
       {gr && gr.summary.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5 text-xs text-white/65">Snitt:
-          {gr.summary.map((s) => (
-            <button key={s.subject} data-target={s.subject} title={s.target ? `Mål: ${s.target} - klikk for å endre` : "Klikk for å sette målkarakter"}
-              onClick={() => { const n = window.prompt(`Målkarakter for ${s.subject} (1-6, tom for å fjerne)`, s.target ? String(s.target) : ""); if (n === null) return; const v = n.trim(); if (!v) { if (s.target) schoolApi.delTarget(s.subject).then(load).catch(() => {}); } else { const t = Number(v); if (t >= 1 && t <= 6) schoolApi.setTarget(s.subject, t).then(load).catch(() => {}); } }}
-              className={`flex items-center gap-1 rounded-full px-2 py-0.5 transition ${s.target ? (s.avg >= s.target ? "bg-emerald-600/20 text-emerald-700 hover:bg-emerald-600/30" : "bg-rose-600/20 text-rose-600 hover:bg-rose-600/30") : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
-              {s.subject} {s.avg.toFixed(1).replace(".", ",")}{s.target ? ` · mål ${s.target}` : ""}</button>))}
+        <div className="mt-3 border-t border-white/10 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/65">Snitt:
+            {gr.summary.map((s) => (
+              <button key={s.subject} data-target={s.subject} title={s.target ? `Mål: ${s.target} - klikk for å endre` : "Klikk for å sette målkarakter"}
+                onClick={() => { const n = window.prompt(`Målkarakter for ${s.subject} (1-6, tom for å fjerne)`, s.target ? String(s.target) : ""); if (n === null) return; const v = n.trim(); if (!v) { if (s.target) schoolApi.delTarget(s.subject).then(load).catch(() => {}); } else { const t = Number(v); if (t >= 1 && t <= 6) schoolApi.setTarget(s.subject, t).then(load).catch(() => {}); } }}
+                className={`flex items-center gap-1 rounded-full px-2 py-0.5 transition ${s.target ? (s.avg >= s.target ? "bg-emerald-600/20 text-emerald-700 hover:bg-emerald-600/30" : "bg-rose-600/20 text-rose-600 hover:bg-rose-600/30") : "bg-white/10 text-white/70 hover:bg-white/20"}`}>
+                {s.subject} {s.avg.toFixed(1).replace(".", ",")}{s.target ? ` · mål ${s.target}` : ""}</button>))}
+            {gr.grades.length > 0 && <button data-gradelog onClick={() => setLogOpen(!logOpen)} className="ml-auto text-white/60 underline transition hover:text-white">{logOpen ? "Skjul logg" : `Logg (${gr.grades.length})`}</button>}
+          </div>
+          {logOpen && (
+            <div className="mt-2 space-y-1" data-gradeloglist>
+              {gr.grades.slice(0, 10).map((g) => (
+                <div key={g.id} data-graderow={g.id} className="flex items-center gap-2 text-xs text-white/70">
+                  <SubjectDot subject={g.subject} />
+                  <span className="font-medium text-white/85">{g.grade}</span>
+                  <span className="truncate">{g.subject}{g.note ? ` · ${g.note}` : ""}</span>
+                  <span className="ml-auto flex-none tabular-nums text-white/50">{new Date(g.created_at * 1000).toLocaleDateString("no-NO", { day: "numeric", month: "short" })}</span>
+                  <button title="Slett karakteren" data-gradedel={g.id} onClick={() => schoolApi.delGrade(g.id).then(load).catch(() => {})} className="flex-none text-white/40 transition hover:text-rose-600"><Trash2 size={12} /></button>
+                </div>))}
+              {gr.grades.length > 10 && <div className="text-[11px] text-white/50">+ {gr.grades.length - 10} eldre</div>}
+            </div>)}
         </div>)}
       <div className="mt-3 flex gap-2">
         <input value={subj} onChange={(e) => setSubj(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} maxLength={60} placeholder="Fag, f.eks. Matte" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-nx-blue/60" />
@@ -312,7 +328,7 @@ export function HomeworkCard() {
   };
   const fmt = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(d)}. ${["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][Number(m) - 1]} ${y}`; };
   const when = (n: number) => n === 0 ? "i dag!" : n === 1 ? "i morgen" : n < 0 ? `forfalt for ${-n} d siden` : `om ${n} dager`;
-  const clearDone = () => { Promise.all((hw ?? []).filter((h) => h.done).map((h) => schoolApi.delHomework(h.id))).then(load).catch(() => {}); };
+  const clearDone = () => { const n = (hw ?? []).filter((h) => h.done).length; if (!window.confirm(`Fjerne ${n} ${n === 1 ? "ferdig lekse" : "ferdige lekser"} fra listen?`)) return; Promise.all((hw ?? []).filter((h) => h.done).map((h) => schoolApi.delHomework(h.id))).then(load).catch(() => {}); };
   const moveOverdueToday = () => {
     const d = new Date(); const todayIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     Promise.all((hw ?? []).filter((h) => !h.done && h.days_left < 0).map((h) => schoolApi.postponeHomework(h.id, todayIso))).then(load).catch(() => {});

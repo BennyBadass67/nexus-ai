@@ -304,6 +304,7 @@ export const schoolApi = {
   delHomework: (id: number) => bump(j<{ ok: boolean }>("/api/school/homework/" + id, { method: "DELETE" })),
   grades: () => j<{ grades: Grade[]; summary: GradeSummary[] }>("/api/school/grades"),
   addGrade: (grade: number, examId: number | null, subject = "") => j<Grade>("/api/school/grades", { method: "POST", headers: J, body: JSON.stringify({ grade, exam_id: examId, subject }) }),
+  delGrade: (id: number) => bump(j<{ ok: boolean }>("/api/school/grades/" + id, { method: "DELETE" })),
   setTarget: (subject: string, target: number) => bump(j<{ ok: boolean }>("/api/school/targets/" + encodeURIComponent(subject), { method: "PUT", headers: J, body: JSON.stringify({ target }) })),
   delTarget: (subject: string) => bump(j<{ ok: boolean }>("/api/school/targets/" + encodeURIComponent(subject), { method: "DELETE" })),
   tonight: () => j<{ suggestions: string[] }>("/api/school/tonight?date=" + localDay()),

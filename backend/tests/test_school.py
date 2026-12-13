@@ -259,7 +259,7 @@ def test_week_export():
     t = r.text
     assert "Ukeplan for uke 49" in t
     assert "mandag 30. nov" in t and "søndag 6. des" in t
-    assert "lørdag 5. des (i dag)" in t
+    assert "(i dag)" not in t          # date velger uke; «(i dag)» hører til den ekte dagen i dag, ikke 5. des
     assert "Forfalt:" in t and "Historie: Forfalt oppgave" in t
     assert "PRØVE: Matte" in t and "Lekse: Norsk - Les kapittel 3" in t and "Lekse: Engelsk - Essay" in t
     assert "Kjemi" not in t            # neste uke skal ikke med
@@ -273,6 +273,11 @@ def test_week_export():
         c.execute("UPDATE homework SET done=1, done_at=? WHERE id=?", (now, hid))
     t2 = client.get("/api/school/export").text
     assert "Gjort denne uka: 1 lekse ferdig." in t2
+    import datetime as _dtmod
+    rt = _dtmod.date.today()
+    wd = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][rt.weekday()]
+    mnd = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][rt.month - 1]
+    assert f"{wd} {rt.day}. {mnd} (i dag)" in t2   # eksport av inneværende uke markerer ekte dag
     client.delete(f"/api/school/homework/{hid}")
 
 

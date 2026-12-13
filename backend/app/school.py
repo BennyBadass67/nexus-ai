@@ -373,9 +373,11 @@ def _fmt_d(d: _date) -> str:
 
 @router.get("/api/school/export", response_class=PlainTextResponse)
 def export_week(date: str | None = None):
-    """Denne uka (man-søn) som tekst: forfalte lekser, lekser og prøver dag for dag, og hva som ble gjort."""
-    today = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
-    mon = today - timedelta(days=today.weekday())
+    """Uka som inneholder datoen (man-søn) som tekst: forfalte lekser, lekser og prøver dag for dag, og hva som ble gjort.
+    date velger bare hvilken uke; «(i dag)» markeres alltid på den ekte dagen i dag."""
+    anchor = _d(date) if date and DATE_RE.fullmatch(date) else _d(local_day())
+    today = _d(local_day())
+    mon = anchor - timedelta(days=anchor.weekday())
     sun = mon + timedelta(days=6)
     mon_s, sun_s = mon.strftime("%Y-%m-%d"), sun.strftime("%Y-%m-%d")
     t0 = datetime.combine(mon, datetime.min.time()).timestamp()
