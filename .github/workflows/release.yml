@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.0: Karakterlogg i prøvenedtellingen: se og slett enkeltkarakterer per fag. Ukeplan-eksporten markerer «(i dag)» på riktig dag også når den kopieres fra ukeplan-kortet. «Fjern ferdige» og «Fjern gamle» spør før de sletter."
+          releaseBody: "2.20.1: Quiz viser ulike svaralternativer og sier fra hvis det ikke finnes nok ulike svar. Quiz og kortøving går ikke videre hvis lagringen feiler, og repetisjonstelleren oppdateres når svaret er lagret."
           releaseDraft: false
           prerelease: false

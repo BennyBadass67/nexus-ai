@@ -109,23 +109,21 @@ def weak_quiz(n: int = 10):
     """Flervalgsquiz på tvers av alle stokker, med kortene du sliter mest med først (flest feil, lavest «ease»).
     Feil svaralternativer hentes fra andre kort. Trenger minst 4 kort totalt."""
     import random
+    from .study import answer_pool, quiz_options
+
     n = max(1, min(n, 30))
     with db.conn() as c:
         rows = [dict(r) for r in c.execute(
             "SELECT c.id, c.front, c.back, c.lapses, c.ease, c.reps, d.title AS deck FROM cards c JOIN decks d ON d.id=c.deck_id").fetchall()]
     if len(rows) < 4:
         raise HTTPException(422, "Trenger minst 4 kort totalt for å lage en quiz.")
+    pool = answer_pool(rows)
+    rows = [r for r in rows if r["back"].strip()]
     random.shuffle(rows)                                   # jevn fordeling blant like svake kort
     rows.sort(key=lambda r: (-(r["lapses"] or 0), r["ease"] if r["ease"] else 2.5))
-    pool = list({r["back"].strip().lower(): r["back"] for r in rows}.values())
     qs = []
     for r in rows[:n]:
-        others = [b for b in pool if b.strip().lower() != r["back"].strip().lower()]
-        random.shuffle(others)
-        opts = others[:3] + [r["back"]]
-        if len(opts) < 2:
-            continue
-        random.shuffle(opts)
+        opts = quiz_options(pool, r["back"])
         qs.append({"card_id": r["id"], "question": r["front"], "options": opts, "answer": opts.index(r["back"]),
                    "deck": r["deck"], "lapses": r["lapses"] or 0})
     return qs

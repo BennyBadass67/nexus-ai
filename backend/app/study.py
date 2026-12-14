@@ -1,6 +1,7 @@
 """v1.1: Studie (kort + quiz fra egen tekst, repetisjon) og Skriveverktøy (oppsummer, rett, oversett, forenkle).
 Alt går mot den lokale modellen. Ingen nye pakker."""
 import json
+import random
 
 import httpx
 import re
@@ -239,23 +240,39 @@ def deck_cards(did: int, due: bool = False):
     return [dict(r) for r in rows]
 
 
+def answer_pool(rows):
+    """One display answer per spelling, ignoring surrounding spaces and case."""
+    pool = {}
+    for row in rows:
+        if key := row["back"].strip().casefold():
+            pool.setdefault(key, row["back"])
+    if len(pool) < 2:
+        raise HTTPException(422, "Quiz trenger minst to ulike svar. Legg til et kort med et annet svar.")
+    return pool
+
+
+def quiz_options(pool, correct):
+    others = [answer for key, answer in pool.items() if key != correct.strip().casefold()]
+    options = random.sample(others, min(3, len(others))) + [correct]
+    random.shuffle(options)
+    return options
+
+
 @router.get("/api/study/decks/{did}/quiz")
 def deck_quiz(did: int, n: int = 10):
     """Flervalgsquiz uten modell: feil svar hentes fra andre kort i samme stokk. Trenger minst 3 kort."""
-    import random
     with db.conn() as c:
         if not c.execute("SELECT 1 FROM decks WHERE id=?", (did,)).fetchone():
             raise HTTPException(404, "Stokken finnes ikke")
         rows = [dict(r) for r in c.execute("SELECT id, front, back FROM cards WHERE deck_id=?", (did,)).fetchall()]
     if len(rows) < 3:
         raise HTTPException(422, "Quiz trenger minst 3 kort i stokken.")
+    pool = answer_pool(rows)
+    rows = [r for r in rows if r["back"].strip()]
     random.shuffle(rows)
     qs = []
     for r in rows[:max(1, min(n, 30))]:
-        others = list({o["back"] for o in rows if o["back"].strip().lower() != r["back"].strip().lower()})
-        random.shuffle(others)
-        opts = others[:3] + [r["back"]]
-        random.shuffle(opts)
+        opts = quiz_options(pool, r["back"])
         qs.append({"card_id": r["id"], "question": r["front"], "options": opts, "answer": opts.index(r["back"])})
     return qs
 

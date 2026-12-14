@@ -34,3 +34,18 @@ def test_weakest_first_across_decks():
     for q in qs:
         assert len(set(q["options"])) == len(q["options"]) >= 4 and q["options"][q["answer"]]
     assert qs[0]["options"][qs[0]["answer"]] == "svak"
+
+
+def test_weak_quiz_rejects_identical_answers(monkeypatch):
+    from app import school
+
+    class SameAnswers:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def execute(self, *args): return self
+        def fetchall(self): return [{"back": value} for value in ("Ja", "ja", " JA ", "Ja")]
+
+    monkeypatch.setattr(school.db, "conn", SameAnswers)
+    response = client.get("/api/study/weak")
+    assert response.status_code == 422
+    assert "to ulike svar" in response.json()["detail"]

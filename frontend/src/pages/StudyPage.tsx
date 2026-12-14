@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GraduationCap, PenLine, Sparkles, Trash2, Loader2, Copy, Check, RotateCcw, Layers, Swords, CalendarDays, Flame, Download, Pencil, Search } from "lucide-react";
-import { Card, CardHit, Deck, Exam, studyApi, schoolApi, StudyStats } from "../api";
+import { Card, CardHit, Deck, Exam, studyApi, schoolApi, SCHOOL_EVENT, StudyStats } from "../api";
 import { useApp } from "../store";
 
 const ACTIONS: [string, string][] = [["summarize", "Oppsummer"], ["bullets", "Punkter"], ["fix", "Rett feil"], ["simplify", "Forenkle"], ["formal", "Formell tone"], ["to_en", "Til engelsk"], ["to_no", "Til norsk"], ["explain", "Forklar"], ["questions", "Lag spørsmål"]];
@@ -42,10 +42,19 @@ function Cards({ model }: { model: string }) {
     catch (e) { setErr(clean(e)); } finally { setQbusy(false); }
   };
   const [quiz, setQuiz] = useState<{ deck: Deck; qs: { card_id: number; question: string; options: string[]; answer: number }[]; i: number; pick: number | null; right: number } | null>(null);
-  const startQuiz = async (d: Deck) => {
-    try { const qs = await studyApi.quiz(d.id); setErr(""); setOk(""); setQuiz({ deck: d, qs, i: 0, pick: null, right: 0 }); } catch (e) { setErr(clean(e)); }
-  };
   const [expl, setExpl] = useState(""); const [explBusy, setExplBusy] = useState(false);
+  const [practiceError, setPracticeError] = useState("");
+  const reviewPending = useRef(false);
+  const [savingReview, setSavingReview] = useState(false);
+  const openQuiz = (deck: Deck, qs: NonNullable<typeof quiz>["qs"]) => {
+    if (!qs.length) { setPracticeError("Fant ingen spørsmål med ulike svaralternativer."); return; }
+    setPracticeError(""); setOk(""); setExpl("");
+    setQuiz({ deck, qs, i: 0, pick: null, right: 0 });
+  };
+  const startQuiz = async (d: Deck) => {
+    try { openQuiz(d, await studyApi.quiz(d.id)); }
+    catch (e) { setPracticeError(clean(e)); }
+  };
   const explain = async () => {
     if (!quiz || quiz.pick === null) return; const q = quiz.qs[quiz.i];
     setExpl(""); setExplBusy(true);
@@ -54,12 +63,24 @@ function Cards({ model }: { model: string }) {
     setExplBusy(false);
   };
   const startWeak = async () => {
-    try { const qs = await studyApi.weak(10); setErr(""); setOk(""); setQuiz({ deck: { id: 0, title: "Svake kort (alle stokker)" } as Deck, qs, i: 0, pick: null, right: 0 }); } catch (e) { setErr(clean(e)); }
+    try { openQuiz({ id: 0, title: "Svake kort (alle stokker)" } as Deck, await studyApi.weak(10)); }
+    catch (e) { setPracticeError(clean(e)); }
   };
-  const answer = (k: number) => {
+  const saveReview = async (id: number, grade: number) => {
+    if (reviewPending.current) return false;
+    reviewPending.current = true; setSavingReview(true); setPracticeError("");
+    try {
+      await studyApi.review(id, grade);
+      window.dispatchEvent(new Event(SCHOOL_EVENT));
+      return true;
+    } catch {
+      setPracticeError("Kunne ikke lagre svaret. Prøv igjen.");
+      return false;
+    } finally { reviewPending.current = false; setSavingReview(false); }
+  };
+  const answer = async (k: number) => {
     if (!quiz || quiz.pick !== null) return; const q = quiz.qs[quiz.i]; const good = k === q.answer;
-    studyApi.review(q.card_id, good ? 2 : 0).catch(() => {});
-    setQuiz({ ...quiz, pick: k, right: quiz.right + (good ? 1 : 0) });
+    if (await saveReview(q.card_id, good ? 2 : 0)) setQuiz({ ...quiz, pick: k, right: quiz.right + (good ? 1 : 0) });
   };
   const nextQ = () => {
     if (!quiz) return; setExpl("");
@@ -100,13 +121,15 @@ function Cards({ model }: { model: string }) {
     catch (e) { setErr(clean(e)); } finally { setBusy(false); }
   };
   const start = async (d: Deck) => {
-    const q = await studyApi.cards(d.id, true);
+    const q = await studyApi.cards(d.id, true).catch((e) => { setPracticeError(clean(e)); return null; });
+    if (!q) return;
+    setPracticeError("");
     if (!q.length) { setOk(`Ingen kort å øve på i «${d.title}» nå. Kom tilbake senere.`); return; }
     setOk(""); setStudy({ deck: d, queue: q, i: 0, flip: false, done: 0 });
   };
   const grade = async (g: number) => {
     if (!study) return; const c = study.queue[study.i];
-    await studyApi.review(c.id, g).catch(() => {});
+    if (!await saveReview(c.id, g)) return;
     const q = g === 0 ? [...study.queue, c] : study.queue;
     const i = study.i + 1;
     if (i >= q.length) { setStudy(null); load(); setOk("Ferdig for nå. Bra jobba!"); }
@@ -123,7 +146,7 @@ function Cards({ model }: { model: string }) {
         <div className="mt-3 grid gap-2">
           {q.options.map((o, k) => {
             const st = quiz.pick === null ? "" : k === q.answer ? "ring-2 ring-emerald-500" : k === quiz.pick ? "ring-2 ring-rose-500" : "opacity-60";
-            return <button key={k} onClick={() => answer(k)} className={`glass-soft animate-rise rounded-2xl px-4 py-3 text-left text-sm transition hover:bg-white/15 ${st}`} style={{ animationDelay: k * 50 + "ms" }}>{o}{quiz.pick !== null && k === q.answer && <span className="ml-2 text-xs">✓ riktig</span>}{quiz.pick === k && k !== q.answer && <span className="ml-2 text-xs">✗ feil</span>}</button>;
+            return <button key={k} disabled={savingReview || quiz.pick !== null} onClick={() => answer(k)} className={`glass-soft animate-rise rounded-2xl px-4 py-3 text-left text-sm transition hover:bg-white/15 ${st}`} style={{ animationDelay: k * 50 + "ms" }}>{o}{quiz.pick !== null && k === q.answer && <span className="ml-2 text-xs">✓ riktig</span>}{quiz.pick === k && k !== q.answer && <span className="ml-2 text-xs">✗ feil</span>}</button>;
           })}
         </div>
         {quiz.pick !== null && quiz.pick !== q.answer && (
@@ -132,7 +155,8 @@ function Cards({ model }: { model: string }) {
             {(expl || explBusy) && <div className="glass-soft animate-rise rounded-2xl p-4 text-sm leading-relaxed">{expl || "Tenker…"}</div>}
           </div>)}
         {quiz.pick !== null && <button className="btn-primary mt-4 self-end" onClick={nextQ}>{quiz.i + 1 >= quiz.qs.length ? "Se resultat" : "Neste"}</button>}
-        <button onClick={() => { setQuiz(null); load(); }} className="mt-4 self-center text-xs text-white/60 underline">Avslutt quiz</button>
+        {practiceError && <p role="alert" className="mt-2 text-sm rounded-lg bg-rose-100 px-3 py-2 text-rose-900">{practiceError}</p>}
+        <button disabled={savingReview} onClick={() => { setPracticeError(""); setQuiz(null); load(); }} className="mt-4 self-center text-xs text-white/60 underline">Avslutt quiz</button>
       </div>
     );
   }
@@ -147,8 +171,9 @@ function Cards({ model }: { model: string }) {
           <div className="mt-3 text-lg font-medium">{study.flip !== reverse ? c.back : c.front}</div>
           {!study.flip && <div className="mt-5 text-xs text-white/55">Trykk for å se svaret</div>}
         </button>
-        {study.flip && <div className="mt-4 grid w-full animate-rise grid-cols-4 gap-2">{GRADES.map(([g, l, s]) => <button key={g} onClick={() => grade(g)} className="glass-soft rounded-2xl px-2 py-3 text-sm font-medium transition hover:bg-white/15">{l}{s && <div className="text-[10px] font-normal text-white/55">{s}</div>}</button>)}</div>}
-        <button onClick={() => { setStudy(null); load(); }} className="mt-5 text-xs text-white/60 underline">Avslutt økten</button>
+        {study.flip && <div className="mt-4 grid w-full animate-rise grid-cols-4 gap-2">{GRADES.map(([g, l, s]) => <button key={g} disabled={savingReview} onClick={() => grade(g)} className="glass-soft rounded-2xl px-2 py-3 text-sm font-medium transition hover:bg-white/15">{l}{s && <div className="text-[10px] font-normal text-white/55">{s}</div>}</button>)}</div>}
+        {practiceError && <p role="alert" className="mt-2 text-sm rounded-lg bg-rose-100 px-3 py-2 text-rose-900">{practiceError}</p>}
+        <button disabled={savingReview} onClick={() => { setPracticeError(""); setStudy(null); load(); }} className="mt-5 text-xs text-white/60 underline">Avslutt økten</button>
       </div>
     );
   }
@@ -178,6 +203,7 @@ function Cards({ model }: { model: string }) {
       </div>
       <div className="space-y-2">
         {decks.length === 0 && <div className="glass-soft rounded-3xl p-8 text-center text-sm text-white/60">Ingen stokker ennå. Lag den første til venstre.</div>}
+        {practiceError && <p role="alert" className="text-sm rounded-lg bg-rose-100 px-3 py-2 text-rose-900">{practiceError}</p>}
         {decks.reduce((a, d) => a + d.total, 0) >= 4 && (
           <div className="glass-soft flex animate-rise items-center gap-3 rounded-2xl px-4 py-3">
             <Flame size={18} className="flex-none" />
@@ -231,14 +257,19 @@ const RGOALS: [string, string][] = [["off", "Av"], ["10", "10"], ["20", "20"], [
 function StatsStrip() {
   const { prefs, setPrefs } = useApp();
   const [s, setS] = useState<StudyStats | null>(null);
-  useEffect(() => { schoolApi.stats().then(setS).catch(() => {}); }, []);
+  useEffect(() => {
+    const load = () => schoolApi.stats().then(setS).catch(() => {});
+    load();
+    window.addEventListener(SCHOOL_EVENT, load);
+    return () => window.removeEventListener(SCHOOL_EVENT, load);
+  }, []);
   if (!s) return null;
   const mx = Math.max(1, ...s.last7.map((x) => x.n));
   const goal = prefs.review_goal === "off" ? 0 : +prefs.review_goal;
   return (
     <div className="glass-soft mb-3 flex animate-rise flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl px-4 py-3 text-sm">
       <div className="flex items-center gap-2"><Flame size={16} /><b className="text-lg tabular-nums">{s.streak}</b><span className="text-white/70">{s.streak === 1 ? "dag på rad" : "dager på rad"}</span></div>
-      <div><b className="tabular-nums">{s.today}</b> <span className="text-white/70">repetisjoner i dag</span></div>
+      <div><b className="tabular-nums">{s.today}</b> <span className="text-white/70">{s.today === 1 ? "repetisjon" : "repetisjoner"} i dag</span></div>
       {s.good_pct_7d != null && <div><b className="tabular-nums">{s.good_pct_7d} %</b> <span className="text-white/70">riktig siste 7 dager</span></div>}
       <div className="ml-auto flex items-center gap-4">
         <div className="flex items-center gap-2 text-xs text-white/65">Dagsmål
