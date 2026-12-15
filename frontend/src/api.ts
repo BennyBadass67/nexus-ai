@@ -281,7 +281,8 @@ export type Homework = { id: number; subject: string; title: string; due: string
 export type Grade = { id: number; subject: string; grade: number; exam_id: number | null; note: string; created_at: number };
 export type GradeSummary = { subject: string; avg: number; count: number; latest: number; target: number | null };
 export type FocusStats = { today_sessions: number; today_min: number; streak: number; last7: { day: string; min: number }[]; week_min: number; total_sessions: number; total_min: number };
-const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// v2.20.2: eksportert slik at alle kort bruker samme lokale dato (ikke UTC).
+export const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // v2.16.0: alle kort som viser skoledata lytter på denne og laster på nytt etter en endring,
 // slik at f.eks. en omdøpt lekse vises med en gang overalt (ikke først etter restart).
 export const SCHOOL_EVENT = "nx:school";

@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.1: Quiz viser ulike svaralternativer og sier fra hvis det ikke finnes nok ulike svar. Quiz og kortøving går ikke videre hvis lagringen feiler, og repetisjonstelleren oppdateres når svaret er lagret."
+          releaseBody: "2.20.2: Fokuskortet bruker lokal dato, så telleren skifter riktig ved midnatt, og en aktiv fokusøkt overlever midnatt. I kveld foreslår også å holde en fokusrekke i live."
           releaseDraft: false
           prerelease: false

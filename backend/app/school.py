@@ -448,8 +448,12 @@ def tonight(date: str | None = None):
         sug.append(f"Øv {due_cards} kort - flest venter i «{top_deck['title']}».")
     if not sug:
         st = stats(ds)
+        fs = focus_stats(ds)
         if st["streak"] > 0 and today_reps == 0:
             sug.append(f"Hold rekken på {st['streak']} dager i live - én runde med kort er nok.")
+        elif fs["streak"] > 0 and fs["today_sessions"] == 0:
+            # v2.20.2: I kveld foreslår også å holde en fokusrekke i live, ikke bare øvingsrekken.
+            sug.append(f"Hold fokusrekken på {fs['streak']} dager i live - én økt er nok.")
         else:
             sug.append("Ingenting haster. Kanskje en fokusøkt på 25 minutter?")
     return {"suggestions": sug[:2]}

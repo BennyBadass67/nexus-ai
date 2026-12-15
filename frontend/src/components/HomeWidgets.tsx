@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Cpu, Hourglass, MemoryStick, StickyNote, Check, Plus, Timer, Trash2, TrendingUp, BookOpen, Flame, Repeat, ClipboardCopy, CalendarDays, CalendarClock, Pencil } from "lucide-react";
 import { useApp } from "../store";
 import { GraduationCap } from "lucide-react";
-import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, Note, SCHOOL_EVENT, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
+import { Deck, Exam, extrasApi, FocusStats, Grade, GradeSummary, Homework, localDay, Note, SCHOOL_EVENT, schoolApi, studyApi, StudyStats, SysMon, Today, todayApi } from "../api";
 import { CalendarCheck, Cloud, MessageSquare, Sparkles } from "lucide-react";
 import SubjectDot from "./SubjectDot";
 
@@ -117,10 +117,16 @@ export function TodayCard({ go }: { go: (p: string) => void }) {
 
 const FOCUS_KEY = "nexus.focus";
 type FocusState = { mode: "focus" | "break" | "longbreak"; end: number | null; left: number; done: number; day: string };
-const day = () => new Date().toISOString().slice(0, 10);
+// v2.20.2: lokal dato (samme som resten av appen) - UTC-dagen ga feil «i dag»-teller rundt midnatt.
+const day = localDay;
 const BREAK_LEN = 5 * 60, LONGBREAK_LEN = 15 * 60;
 const loadFocus = (flen: number): FocusState => {
-  try { const s = JSON.parse(localStorage.getItem(FOCUS_KEY) || ""); if (s && s.day === day()) return s; } catch { /* ignore */ }
+  try {
+    const s = JSON.parse(localStorage.getItem(FOCUS_KEY) || "");
+    if (s && s.day === day()) return s;
+    // v2.20.2: en aktiv okt som gar over midnatt beholdes (telleren nullstilles til ny dag).
+    if (s && s.end != null && s.end > Date.now()) return { ...s, done: 0, day: day() };
+  } catch { /* ignore */ }
   return { mode: "focus", end: null, left: flen, done: 0, day: day() };
 };
 

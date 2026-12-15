@@ -190,6 +190,22 @@ def test_tonight_suggestions():
     assert not any("Prøve i Kjemi" in s for s in r)
 
 
+def test_tonight_focus_streak():
+    with db.conn() as c:                       # isolert utgangspunkt
+        c.execute("DELETE FROM homework"); c.execute("DELETE FROM exams"); c.execute("DELETE FROM cards"); c.execute("DELETE FROM reviewlog"); c.execute("DELETE FROM focuslog")
+        c.executemany("INSERT INTO focuslog(ts,day,minutes) VALUES(?,?,?)", [(1.0, "2030-06-08", 25), (2.0, "2030-06-09", 25)])
+    # fokusrekke uten okt i dag: I kveld foreslår å holde den i live
+    r = client.get("/api/school/tonight?date=2030-06-10").json()["suggestions"]
+    assert len(r) == 1 and "fokusrekken på 2 dager" in r[0]
+    # okt allerede logget i dag: tilbake til standardforslaget
+    with db.conn() as c:
+        c.execute("INSERT INTO focuslog(ts,day,minutes) VALUES(?,?,?)", (3.0, "2030-06-10", 25))
+    r = client.get("/api/school/tonight?date=2030-06-10").json()["suggestions"]
+    assert "Ingenting haster" in r[0]
+    with db.conn() as c:
+        c.execute("DELETE FROM focuslog")
+
+
 def test_grades_crud_and_summary():
     with db.conn() as c:
         c.execute("DELETE FROM grades"); c.execute("DELETE FROM exams")
