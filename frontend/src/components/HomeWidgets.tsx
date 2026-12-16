@@ -174,7 +174,7 @@ export function FocusCard() {
   const running = s.end != null;
   return (
     <div className="glass animate-rise rounded-[26px] p-5">
-      <div className="flex items-center gap-2 text-sm font-semibold"><Timer size={15} />Fokus<span className="ml-auto text-xs font-normal text-white/60">{stats ? `${stats.today_min} min i dag · ${stats.week_min} min denne uken${stats.streak > 1 ? ` · rekke ${stats.streak} dager` : ""}` : `${s.done} økt${s.done === 1 ? "" : "er"} i dag`}</span></div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><Timer size={15} />Fokus<span className="ml-auto text-xs font-normal text-white/60">{stats ? `${stats.today_sessions > 0 ? `${stats.today_sessions} økt${stats.today_sessions === 1 ? "" : "er"} · ` : ""}${stats.today_min} min i dag · ${stats.week_min} min siste 7 dager${stats.streak > 1 ? ` · rekke ${stats.streak} dager` : ""}` : `${s.done} økt${s.done === 1 ? "" : "er"} i dag`}</span></div>
       <div className="mt-3 flex items-end gap-3"><div className="text-4xl font-semibold tabular-nums">{mm}:{ss}</div><div className="pb-1 text-xs text-white/65">{s.mode === "focus" ? `lekser/arbeid (${prefs.focus_len} min)` : s.mode === "longbreak" ? "lang pause (15 min) - fortjent!" : "pause (5 min)"}</div></div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="sysbar h-full transition-all duration-700" style={{ width: pct + "%" }} /></div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -289,6 +289,18 @@ export function ExamsCard() {
                 {s.subject} {s.avg.toFixed(1).replace(".", ",")}{s.target ? ` · mål ${s.target}` : ""}</button>))}
             {gr.grades.length > 0 && <button data-gradelog onClick={() => setLogOpen(!logOpen)} className="ml-auto text-white/60 underline transition hover:text-white">{logOpen ? "Skjul logg" : `Logg (${gr.grades.length})`}</button>}
           </div>
+          {gr.summary.some((s) => s.target != null) && (
+            <div className="mt-2 text-xs text-white/70" data-need>
+              <p className="text-white/60">Snittmål etter én ny karakter (alle teller likt)</p>
+              <ul className="mt-1 space-y-0.5">
+                {gr.summary.filter((s) => s.target != null).map((s) => {
+                  const sum = gr.grades.filter((g) => g.subject.toLowerCase() === s.subject.toLowerCase()).reduce((a, g) => a + g.grade, 0);
+                  const need = s.target! * (s.count + 1) - sum;
+                  const txt = need <= 1 ? "snittmålet holder uansett neste karakter" : need > 6 ? "én ny karakter er ikke nok" : `trenger minst ${need} på neste karakter`;
+                  return <li key={s.subject} data-need-subj={s.subject}><span className="font-medium">{s.subject}:</span> {txt}</li>;
+                })}
+              </ul>
+            </div>)}
           {logOpen && (
             <div className="mt-2 space-y-1" data-gradeloglist>
               {gr.grades.slice(0, 10).map((g) => (
