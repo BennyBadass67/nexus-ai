@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.3: Prøvekortet viser hva neste karakter må være for å nå snittmålet, når alle loggførte karakterer teller likt. Fokuskortet viser antall økter i dag og merker summen for de siste 7 dagene riktig."
+          releaseBody: "2.20.4: Når en fokusøkt er lagret, oppdateres fokusminuttene i Uken din og fokusrekkeforslaget i I kveld uten at du må laste forsiden på nytt."
           releaseDraft: false
           prerelease: false

@@ -311,5 +311,5 @@ export const schoolApi = {
   tonight: () => j<{ suggestions: string[] }>("/api/school/tonight?date=" + localDay()),
   studyPlan: (topics: string[], examDate: string, subject: string) => bump(j<{ items: { due: string; text: string }[]; added: number }>("/api/study/plan", { method: "POST", headers: J, body: JSON.stringify({ topics, exam_date: examDate, subject, start_date: localDay(), commit: true }) })),
   focusStats: () => j<FocusStats>("/api/school/focus/stats?date=" + localDay()),
-  logFocus: (minutes: number) => j<FocusStats>("/api/school/focus", { method: "POST", headers: J, body: JSON.stringify({ minutes }) }),
+  logFocus: (minutes: number) => bump(j<FocusStats>("/api/school/focus", { method: "POST", headers: J, body: JSON.stringify({ minutes }) })),
 };
