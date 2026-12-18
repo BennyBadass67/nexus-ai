@@ -194,12 +194,14 @@ export type Tpl = { id: number; title: string; body: string };
 export type SearchRes = { query: string; conversations: { id: number; title: string; snippet: string }[]; memories: { id: number; content: string; kind: string }[]; agents: { id: number; name: string; role: string }[]; notes: { id: number; text: string; done: boolean }[]; rooms: { id: number; title: string; snippet: string; author: string }[]; activity: { id: number; tool: string; detail: string; status: string }[] };
 export type SysMon = { cpu_pct: number | null; ram_used_gb: number | null; ram_total_gb: number | null; ram_pct: number | null; loaded: { name: string; size_gb: number; vram_gb: number }[] | null };
 export type KHit = { path: string; pos: number; score: number; text: string };
+export const NOTES_EVENT = "nx:notes";
+const notesChanged = <T,>(p: Promise<T>): Promise<T> => p.then((r) => { window.dispatchEvent(new Event(NOTES_EVENT)); return r; });
 export const extrasApi = {
   search: (q: string) => j<SearchRes>("/api/search?q=" + encodeURIComponent(q)),
   notes: () => j<Note[]>("/api/notes"),
-  addNote: (text: string, due?: string) => j<{ id: number }>("/api/notes", { method: "POST", headers: J, body: JSON.stringify({ text, due: due || null }) }),
-  patchNote: (id: number, body: Partial<{ done: boolean; text: string }>) => j<{ ok: boolean }>("/api/notes/" + id, { method: "PATCH", headers: J, body: JSON.stringify(body) }),
-  delNote: (id: number) => j<{ ok: boolean }>("/api/notes/" + id, { method: "DELETE" }),
+  addNote: (text: string, due?: string) => notesChanged(j<{ id: number }>("/api/notes", { method: "POST", headers: J, body: JSON.stringify({ text, due: due || null }) })),
+  patchNote: (id: number, body: Partial<{ done: boolean; text: string }>) => notesChanged(j<{ ok: boolean }>("/api/notes/" + id, { method: "PATCH", headers: J, body: JSON.stringify(body) })),
+  delNote: (id: number) => notesChanged(j<{ ok: boolean }>("/api/notes/" + id, { method: "DELETE" })),
   templates: () => j<Tpl[]>("/api/templates"),
   addTemplate: (title: string, body: string) => j<{ id: number }>("/api/templates", { method: "POST", headers: J, body: JSON.stringify({ title, body }) }),
   delTemplate: (id: number) => j<{ ok: boolean }>("/api/templates/" + id, { method: "DELETE" }),

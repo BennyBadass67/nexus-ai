@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.4: Når en fokusøkt er lagret, oppdateres fokusminuttene i Uken din og fokusrekkeforslaget i I kveld uten at du må laste forsiden på nytt."
+          releaseBody: "2.20.5: Notater og I dag på forsiden oppdateres med en gang du legger til et notat eller merker det som ferdig. Hvis lagringen feiler, får du beskjed og kan prøve igjen."
           releaseDraft: false
           prerelease: false
