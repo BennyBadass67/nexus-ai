@@ -226,7 +226,7 @@ export const studyApi = {
   delDeck: (id: number) => j<{ ok: boolean }>("/api/study/decks/" + id, { method: "DELETE" }),
   quick: (b: { title?: string; text: string; deck_id?: number }) => j<{ deck_id: number; added: number }>("/api/study/decks/quick", { method: "POST", headers: J, body: JSON.stringify(b) }),
   editCard: (id: number, front: string, back: string) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ front, back }) }),
-  searchCards: (q: string) => j<CardHit[]>("/api/study/cards/search?q=" + encodeURIComponent(q)),
+  searchCards: (q: string, signal?: AbortSignal) => j<CardHit[]>("/api/study/cards/search?q=" + encodeURIComponent(q), { signal }),
   delCard: (id: number) => j<{ ok: boolean }>("/api/study/cards/" + id, { method: "DELETE" }),
   renameDeck: (id: number, title: string) => j<{ ok: boolean }>("/api/study/decks/" + id, { method: "PATCH", headers: J, body: JSON.stringify({ title }) }),
   ask: async (model: string, q: string, onTok: (t: string) => void) => {

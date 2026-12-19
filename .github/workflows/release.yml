@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.5: Notater og I dag på forsiden oppdateres med en gang du legger til et notat eller merker det som ferdig. Hvis lagringen feiler, får du beskjed og kan prøve igjen."
+          releaseBody: "2.20.6: Søk i øvingskort viser fremdrift og skiller søkefeil fra tomme treff. Du kan prøve igjen uten å skrive søket på nytt, og gamle søk kan ikke overskrive nyere treff."
           releaseDraft: false
           prerelease: false

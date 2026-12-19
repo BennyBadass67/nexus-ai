@@ -89,8 +89,21 @@ function Cards({ model }: { model: string }) {
   };
   const [study, setStudy] = useState<{ deck: Deck; queue: Card[]; i: number; flip: boolean; done: number } | null>(null);
   const [reverse, setReverse] = useState(false);
-  const [q, setQ] = useState(""); const [hits, setHits] = useState<CardHit[] | null>(null);
-  useEffect(() => { if (!q.trim()) { setHits(null); return; } const t = setTimeout(() => studyApi.searchCards(q).then(setHits).catch(() => setHits([])), 250); return () => clearTimeout(t); }, [q]);
+  const [q, setQ] = useState("");
+  const [searchRun, setSearchRun] = useState(0);
+  const [result, setResult] = useState<{ term: string; run: number; hits: CardHit[] | null } | null>(null);
+  const term = q.trim();
+  const currentResult = result?.term === term && result.run === searchRun ? result : null;
+  useEffect(() => {
+    if (!term) return;
+    const controller = new AbortController();
+    const t = setTimeout(() => {
+      studyApi.searchCards(term, controller.signal)
+        .then((hits) => { if (!controller.signal.aborted) setResult({ term, run: searchRun, hits }); })
+        .catch(() => { if (!controller.signal.aborted) setResult({ term, run: searchRun, hits: null }); });
+    }, 250);
+    return () => { clearTimeout(t); controller.abort(); };
+  }, [term, searchRun]);
   const [editDeck, setEditDeck] = useState<{ deck: Deck; cards: Card[] } | null>(null);
   const toggleEdit = (d: Deck) => {
     if (editDeck?.deck.id === d.id) { setEditDeck(null); return; }
@@ -213,23 +226,30 @@ function Cards({ model }: { model: string }) {
         {decks.length > 0 && (
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50" />
-            <input className={`${field} w-full pl-9`} placeholder="Søk i alle kort…" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
+            <input className={`${field} w-full pl-9`} placeholder="Søk i alle kort…" value={q} maxLength={100} onChange={(e) => { if (e.target.value.trim() !== term) setSearchRun((r) => r + 1); setQ(e.target.value); }} />
           </div>)}
-        {hits !== null && (
-          <div className="glass-soft animate-rise space-y-1.5 rounded-2xl p-3">
-            <div className="text-xs text-white/60">{hits.length === 0 ? "Ingen treff." : `${hits.length} treff:`}</div>
-            {hits.map((h) => (
-              <div key={h.id} className="rounded-xl bg-white/5 px-3 py-2 text-sm">
-                <div className="truncate font-medium">{h.front}</div>
-                <div className="truncate text-xs text-white/65">{h.back} · <span className="text-white/50">{h.deck}</span></div>
-              </div>))}
+        {term && (
+          <div className="glass-soft animate-rise space-y-1.5 rounded-2xl p-3" aria-busy={!currentResult}>
+            {!currentResult ? <p role="status" className="text-xs text-white/60">Søker…</p> : currentResult.hits === null ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <p role="alert" className="text-rose-600">Kunne ikke søke i kortene.</p>
+                <button className="btn !px-2.5 !py-1" onClick={() => setSearchRun((r) => r + 1)}>Prøv igjen</button>
+              </div>
+            ) : <>
+              <div role="status" className="text-xs text-white/60">{currentResult.hits.length === 0 ? "Ingen treff." : `${currentResult.hits.length} treff:`}</div>
+              {currentResult.hits.map((h) => (
+                <div key={h.id} className="rounded-xl bg-white/5 px-3 py-2 text-sm">
+                  <div className="truncate font-medium">{h.front}</div>
+                  <div className="truncate text-xs text-white/65">{h.back} · <span className="text-white/50">{h.deck}</span></div>
+                </div>))}
+            </>}
           </div>)}
-        {hits === null && decks.length > 0 && (
+        {!term && decks.length > 0 && (
           <label className="flex items-center gap-2 px-1 text-xs text-white/70">
             <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} className="h-3.5 w-3.5 accent-[rgb(var(--accent))]" />
             Omvendt øving: se svaret og gjett spørsmålet
           </label>)}
-        {hits === null && decks.map((d) => (
+        {!term && decks.map((d) => (
           <div key={d.id} className="glass-soft group flex animate-rise items-center gap-3 rounded-2xl px-4 py-3">
             <Layers size={18} className="flex-none text-white/60" />
             <div className="min-w-0 flex-1"><div className="truncate font-medium">{d.title}</div>
@@ -240,7 +260,7 @@ function Cards({ model }: { model: string }) {
             <a href={`/api/study/decks/${d.id}/export`} download title="Last ned stokken som tekst" className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Download size={14} /></a>
             <button title="Slett stokken" onClick={() => confirm(`Slette «${d.title}» og alle kortene?`) && studyApi.delDeck(d.id).then(load)} className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Trash2 size={14} /></button>
           </div>))}
-        {editDeck && hits === null && (
+        {editDeck && !term && (
           <div className="glass-soft animate-rise space-y-2 rounded-2xl p-3">
             <div className="flex items-center gap-2 text-xs text-white/60"><Pencil size={12} />Rediger kort<button className="ml-auto underline" onClick={() => setEditDeck(null)}>Lukk</button></div>
             <RenameRow title={editDeck.deck.title} onRename={rename} />
