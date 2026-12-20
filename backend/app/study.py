@@ -7,6 +7,7 @@ import httpx
 import re
 import time
 from pathlib import Path
+from unicodedata import normalize
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse, StreamingResponse
@@ -323,18 +324,24 @@ def edit_card(cid: int, b: CardIn):
     return {"ok": True}
 
 
+def _card_search_key(value: str) -> str:
+    return normalize("NFC", normalize("NFC", value).casefold())
+
+
 @router.get("/api/study/cards/search")
 def search_cards(q: str = "", limit: int = 20):
-    """Soek i front og back paa tvers av alle stokker. Tomt soek gir ingen treff."""
-    q = q.strip()
+    """Søk etter tekst i spørsmål og svar på tvers av kortstokker."""
+    q = _card_search_key(q.strip())
     if not q:
         return []
     limit = max(1, min(limit, 50))
-    like = f"%{q.lower()}%"
     with db.conn() as c:
+        # SQLite lower()/LIKE folds only ASCII by default. instr() matches literal text.
+        c.create_function("card_search_key", 1, _card_search_key, deterministic=True)
         rows = c.execute(
             "SELECT c.id, c.front, c.back, d.title AS deck FROM cards c JOIN decks d ON d.id=c.deck_id "
-            "WHERE lower(c.front) LIKE ? OR lower(c.back) LIKE ? ORDER BY c.id DESC LIMIT ?", (like, like, limit)).fetchall()
+            "WHERE instr(card_search_key(c.front), ?) > 0 OR instr(card_search_key(c.back), ?) > 0 "
+            "ORDER BY c.id DESC LIMIT ?", (q, q, limit)).fetchall()
     return [dict(r) for r in rows]
 
 

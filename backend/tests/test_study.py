@@ -241,6 +241,22 @@ def test_edit_card_and_search():
     assert client.get("/api/study/cards/search?q=finnesikke123").json() == []
 
 
+def test_card_search_handles_norwegian_and_literal_punctuation():
+    r = client.post("/api/study/decks/quick", json={"title": "Søkeprøve", "text": "BLÅBÆR = Måles som 17%\nØYER = AE, ikke Æ\nPrøve = 17X eller A_B\nSerie = ACB"})
+    assert r.status_code == 201
+
+    def fronts(q):
+        r = client.get("/api/study/cards/search", params={"q": q})
+        assert r.status_code == 200
+        return {hit["front"] for hit in r.json()}
+
+    assert fronts("bla\u030abær") == {"BLÅBÆR"}
+    assert fronts("øyer") == {"ØYER"}
+    assert fronts("MÅLES") == {"BLÅBÆR"}
+    assert fronts("17%") == {"BLÅBÆR"}
+    assert fronts("a_b") == {"Prøve"}
+
+
 def test_rename_deck():
     r = client.post("/api/study/decks/quick", json={"title": "Gammelt navn", "text": "a = b"})
     did = r.json()["deck_id"]
