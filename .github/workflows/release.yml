@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.7: Søk i øvingskort finner æ, ø og å uansett om du bruker store eller små bokstaver. Prosenttegn og understrek søkes etter som vanlige tegn."
+          releaseBody: "2.20.8: Appen ber om bekreftelse før du sletter et øvingskort. Ved lagrings- eller slettefeil vises meldingen under kortet, slik at du kan prøve igjen uten å miste teksten."
           releaseDraft: false
           prerelease: false

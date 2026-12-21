@@ -17,17 +17,37 @@ function RenameRow({ title, onRename }: { title: string; onRename: (t: string) =
     </div>);
 }
 
-function CardRow({ card, onSave, onDel }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void>; onDel: (c: Card) => void }) {
-  const [f, setF] = useState(card.front); const [bk, setBk] = useState(card.back); const [saving, setSaving] = useState(false);
-  const dirty = f !== card.front || bk !== card.back;
+function CardRow({ card, onSave, onDel }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void>; onDel: (c: Card) => Promise<void> }) {
+  const [f, setF] = useState(card.front);
+  const [bk, setBk] = useState(card.back);
+  const [pending, setPending] = useState<"save" | "delete" | null>(null);
+  const busy = useRef(false);
+  const [error, setError] = useState("");
+  const dirty = f.trim() !== card.front || bk.trim() !== card.back;
   const field = "rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm outline-none focus:border-nx-blue/60";
+  const run = async (action: "save" | "delete") => {
+    if (busy.current) return;
+    if (action === "delete" && !window.confirm(`Slette kortet «${card.front}»? Dette kan ikke angres.`)) return;
+    busy.current = true;
+    setPending(action);
+    setError("");
+    try {
+      if (action === "delete") await onDel(card);
+      else { await onSave(card, f.trim(), bk.trim()); setF(f.trim()); setBk(bk.trim()); }
+    } catch {
+      setError(action === "save" ? "Kunne ikke lagre kortet. Prøv igjen." : "Kunne ikke slette kortet. Prøv igjen.");
+    } finally { busy.current = false; setPending(null); }
+  };
   return (
-    <div className="flex items-center gap-2">
-      <input className={`${field} min-w-0 flex-1`} value={f} maxLength={400} onChange={(e) => setF(e.target.value)} />
-      <input className={`${field} min-w-0 flex-1`} value={bk} maxLength={800} onChange={(e) => setBk(e.target.value)} />
-      <button className="btn-primary !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!dirty || !f.trim() || !bk.trim() || saving}
-        onClick={() => { setSaving(true); onSave(card, f.trim(), bk.trim()).finally(() => setSaving(false)); }}>{saving ? "…" : "Lagre"}</button>
-      <button title="Slett kortet" onClick={() => onDel(card)} className="rounded-lg p-1.5 text-white/50 transition hover:bg-white/10 hover:text-rose-500"><Trash2 size={13} /></button>
+    <div>
+      <div className="flex items-center gap-2">
+        <input aria-label="Spørsmål" className={`${field} min-w-0 flex-1`} value={f} maxLength={400} disabled={!!pending} onChange={(e) => setF(e.target.value)} />
+        <input aria-label="Svar" className={`${field} min-w-0 flex-1`} value={bk} maxLength={800} disabled={!!pending} onChange={(e) => setBk(e.target.value)} />
+        <button className="btn-primary !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!dirty || !f.trim() || !bk.trim() || !!pending}
+          onClick={() => run("save")}>{pending === "save" ? "Lagrer…" : "Lagre"}</button>
+        <button title="Slett kortet" aria-label="Slett kortet" disabled={!!pending} onClick={() => run("delete")} className="rounded-lg p-1.5 text-white/50 transition hover:bg-white/10 hover:text-rose-500 disabled:opacity-40"><Trash2 size={13} /></button>
+      </div>
+      {error && <p role="alert" className="mt-1 px-1 text-xs text-rose-600">{error}</p>}
     </div>);
 }
 
@@ -120,12 +140,12 @@ function Cards({ model }: { model: string }) {
     studyApi.delCard(c.id).then(() => {
       setEditDeck((e) => e ? { ...e, cards: e.cards.filter((x) => x.id !== c.id) } : e);
       load();
-    }).catch((e) => setErr(clean(e)));
+    });
   const saveCard = (c: Card, front: string, back: string) =>
     studyApi.editCard(c.id, front, back).then(() => {
       setEditDeck((e) => e ? { ...e, cards: e.cards.map((x) => x.id === c.id ? { ...x, front, back } : x) } : e);
       load();
-    }).catch((e) => setErr(clean(e)));
+    });
   const load = () => studyApi.decks().then(setDecks).catch((e) => setErr(clean(e)));
   useEffect(() => { load(); }, []);
   const gen = async () => {
