@@ -62,13 +62,22 @@ function Cards({ model }: { model: string }) {
     catch (e) { setErr(clean(e)); } finally { setQbusy(false); }
   };
   const [quiz, setQuiz] = useState<{ deck: Deck; qs: { card_id: number; question: string; options: string[]; answer: number }[]; i: number; pick: number | null; right: number } | null>(null);
-  const [expl, setExpl] = useState(""); const [explBusy, setExplBusy] = useState(false);
+  const [expl, setExpl] = useState("");
+  const [explError, setExplError] = useState("");
+  const [explBusy, setExplBusy] = useState(false);
+  const explanation = useRef<AbortController | null>(null);
+  useEffect(() => () => explanation.current?.abort(), []);
+  const resetExplanation = () => {
+    explanation.current?.abort();
+    explanation.current = null;
+    setExpl(""); setExplError(""); setExplBusy(false);
+  };
   const [practiceError, setPracticeError] = useState("");
   const reviewPending = useRef(false);
   const [savingReview, setSavingReview] = useState(false);
   const openQuiz = (deck: Deck, qs: NonNullable<typeof quiz>["qs"]) => {
     if (!qs.length) { setPracticeError("Fant ingen spørsmål med ulike svaralternativer."); return; }
-    setPracticeError(""); setOk(""); setExpl("");
+    setPracticeError(""); setOk(""); resetExplanation();
     setQuiz({ deck, qs, i: 0, pick: null, right: 0 });
   };
   const startQuiz = async (d: Deck) => {
@@ -76,11 +85,23 @@ function Cards({ model }: { model: string }) {
     catch (e) { setPracticeError(clean(e)); }
   };
   const explain = async () => {
-    if (!quiz || quiz.pick === null) return; const q = quiz.qs[quiz.i];
-    setExpl(""); setExplBusy(true);
+    if (!quiz || quiz.pick === null || explanation.current) return;
+    const q = quiz.qs[quiz.i];
+    const controller = new AbortController();
+    explanation.current = controller;
+    setExpl(""); setExplError(""); setExplBusy(true);
     const prompt = `Du er en vennlig lærer. Forklar på norsk, i 2-3 korte setninger, hvorfor riktig svar på spørsmålet er riktig, og hvorfor det valgte svaret ikke stemmer.\nSpørsmål: ${q.question}\nRiktig svar: ${q.options[q.answer]}\nEleven valgte: ${q.options[quiz.pick]}`;
-    try { await studyApi.complete(model, prompt, (t) => setExpl((e) => e + t)); } catch (e) { setExpl("Kunne ikke hente forklaring: " + clean(e)); }
-    setExplBusy(false);
+    try {
+      await studyApi.complete(model, prompt, (t) => {
+        if (!controller.signal.aborted) setExpl((e) => e + t);
+      }, controller.signal);
+    } catch {
+      if (!controller.signal.aborted) {
+        setExpl(""); setExplError("Kunne ikke hente forklaringen. Prøv igjen.");
+      }
+    } finally {
+      if (explanation.current === controller) { explanation.current = null; setExplBusy(false); }
+    }
   };
   const startWeak = async () => {
     try { openQuiz({ id: 0, title: "Svake kort (alle stokker)" } as Deck, await studyApi.weak(10)); }
@@ -103,7 +124,7 @@ function Cards({ model }: { model: string }) {
     if (await saveReview(q.card_id, good ? 2 : 0)) setQuiz({ ...quiz, pick: k, right: quiz.right + (good ? 1 : 0) });
   };
   const nextQ = () => {
-    if (!quiz) return; setExpl("");
+    if (!quiz) return; resetExplanation();
     if (quiz.i + 1 >= quiz.qs.length) { setOk(`Quiz ferdig: ${quiz.right} av ${quiz.qs.length} riktige.`); setQuiz(null); load(); }
     else setQuiz({ ...quiz, i: quiz.i + 1, pick: null });
   };
@@ -184,12 +205,13 @@ function Cards({ model }: { model: string }) {
         </div>
         {quiz.pick !== null && quiz.pick !== q.answer && (
           <div className="mt-4">
-            {!expl && !explBusy && <button className="btn-ghost" onClick={explain}><Sparkles size={14} /> Forklar hvorfor</button>}
+            {explError && <p role="alert" className="mb-2 rounded-lg bg-rose-100 px-3 py-2 text-sm text-rose-900">{explError}</p>}
+            {!expl && !explBusy && <button className="btn-ghost" onClick={explain}><Sparkles size={14} /> {explError ? "Prøv igjen" : "Forklar hvorfor"}</button>}
             {(expl || explBusy) && <div className="glass-soft animate-rise rounded-2xl p-4 text-sm leading-relaxed">{expl || "Tenker…"}</div>}
           </div>)}
         {quiz.pick !== null && <button className="btn-primary mt-4 self-end" onClick={nextQ}>{quiz.i + 1 >= quiz.qs.length ? "Se resultat" : "Neste"}</button>}
         {practiceError && <p role="alert" className="mt-2 text-sm rounded-lg bg-rose-100 px-3 py-2 text-rose-900">{practiceError}</p>}
-        <button disabled={savingReview} onClick={() => { setPracticeError(""); setQuiz(null); load(); }} className="mt-4 self-center text-xs text-white/60 underline">Avslutt quiz</button>
+        <button disabled={savingReview} onClick={() => { resetExplanation(); setPracticeError(""); setQuiz(null); load(); }} className="mt-4 self-center text-xs text-white/60 underline">Avslutt quiz</button>
       </div>
     );
   }

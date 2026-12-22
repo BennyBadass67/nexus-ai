@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.8: Appen ber om bekreftelse før du sletter et øvingskort. Ved lagrings- eller slettefeil vises meldingen under kortet, slik at du kan prøve igjen uten å miste teksten."
+          releaseBody: "2.20.9: Quizforklaringen følger riktig spørsmål. Når du går videre eller avslutter quizen, avbrytes den gamle forklaringen. Ved feil kan du prøve igjen uten å svare på nytt."
           releaseDraft: false
           prerelease: false
