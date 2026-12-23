@@ -1,6 +1,6 @@
 [package]
 name = "nexus-ai"
-version = "2.20.9"
+version = "2.20.10"
 description = "NEXUS AI - personlig KI-agent"
 edition = "2021"
 

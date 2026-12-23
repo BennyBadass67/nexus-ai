@@ -80,10 +80,30 @@ function Cards({ model }: { model: string }) {
     setPracticeError(""); setOk(""); resetExplanation();
     setQuiz({ deck, qs, i: 0, pick: null, right: 0 });
   };
-  const startQuiz = async (d: Deck) => {
-    try { openQuiz(d, await studyApi.quiz(d.id)); }
-    catch (e) { setPracticeError(clean(e)); }
+  const startRequest = useRef<AbortController | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
+  useEffect(() => () => startRequest.current?.abort(), []);
+  const startSession = async (key: string, prepare: (signal: AbortSignal) => Promise<() => void>) => {
+    if (startRequest.current) return;
+    const controller = new AbortController();
+    startRequest.current = controller;
+    setStarting(key); setPracticeError(""); setOk("");
+    try {
+      const open = await prepare(controller.signal);
+      if (!controller.signal.aborted) open();
+    } catch (e) {
+      if (!controller.signal.aborted) setPracticeError(clean(e));
+    } finally {
+      if (startRequest.current === controller) {
+        startRequest.current = null;
+        if (!controller.signal.aborted) setStarting(null);
+      }
+    }
   };
+  const startQuiz = (d: Deck) => startSession(`quiz:${d.id}`, async (signal) => {
+    const qs = await studyApi.quiz(d.id, 10, signal);
+    return () => openQuiz(d, qs);
+  });
   const explain = async () => {
     if (!quiz || quiz.pick === null || explanation.current) return;
     const q = quiz.qs[quiz.i];
@@ -103,10 +123,10 @@ function Cards({ model }: { model: string }) {
       if (explanation.current === controller) { explanation.current = null; setExplBusy(false); }
     }
   };
-  const startWeak = async () => {
-    try { openQuiz({ id: 0, title: "Svake kort (alle stokker)" } as Deck, await studyApi.weak(10)); }
-    catch (e) { setPracticeError(clean(e)); }
-  };
+  const startWeak = () => startSession("weak", async (signal) => {
+    const qs = await studyApi.weak(10, signal);
+    return () => openQuiz({ id: 0, title: "Svake kort (alle stokker)" } as Deck, qs);
+  });
   const saveReview = async (id: number, grade: number) => {
     if (reviewPending.current) return false;
     reviewPending.current = true; setSavingReview(true); setPracticeError("");
@@ -174,13 +194,13 @@ function Cards({ model }: { model: string }) {
     try { const r = await studyApi.generate({ model, text, title, n }); setOk(`${r.added} kort lagt i stokken.`); setText(""); setTitle(""); load(); }
     catch (e) { setErr(clean(e)); } finally { setBusy(false); }
   };
-  const start = async (d: Deck) => {
-    const q = await studyApi.cards(d.id, true).catch((e) => { setPracticeError(clean(e)); return null; });
-    if (!q) return;
-    setPracticeError("");
-    if (!q.length) { setOk(`Ingen kort å øve på i «${d.title}» nå. Kom tilbake senere.`); return; }
-    setOk(""); setStudy({ deck: d, queue: q, i: 0, flip: false, done: 0 });
-  };
+  const start = (d: Deck) => startSession(`study:${d.id}`, async (signal) => {
+    const queue = await studyApi.cards(d.id, true, signal);
+    return () => {
+      if (!queue.length) { setOk(`Ingen kort å øve på i «${d.title}» nå. Kom tilbake senere.`); return; }
+      setStudy({ deck: d, queue, i: 0, flip: false, done: 0 });
+    };
+  });
   const grade = async (g: number) => {
     if (!study) return; const c = study.queue[study.i];
     if (!await saveReview(c.id, g)) return;
@@ -259,11 +279,12 @@ function Cards({ model }: { model: string }) {
       <div className="space-y-2">
         {decks.length === 0 && <div className="glass-soft rounded-3xl p-8 text-center text-sm text-white/60">Ingen stokker ennå. Lag den første til venstre.</div>}
         {practiceError && <p role="alert" className="text-sm rounded-lg bg-rose-100 px-3 py-2 text-rose-900">{practiceError}</p>}
+        {starting && <p role="status" className="text-xs text-white/70">Henter øvingskort…</p>}
         {decks.reduce((a, d) => a + d.total, 0) >= 4 && (
           <div className="glass-soft flex animate-rise items-center gap-3 rounded-2xl px-4 py-3">
             <Flame size={18} className="flex-none" />
             <div className="min-w-0 flex-1"><div className="font-medium">Tren svake kort</div><div className="text-xs text-white/70">10 spørsmål på tvers av alle stokker, med de du sliter mest med først.</div></div>
-            <button className="btn-primary" onClick={startWeak}>Start</button>
+            <button className="btn-primary" disabled={starting !== null} onClick={startWeak}>{starting === "weak" ? "Henter…" : "Start"}</button>
           </div>)}
         {decks.length > 0 && (
           <div className="relative">
@@ -296,8 +317,8 @@ function Cards({ model }: { model: string }) {
             <Layers size={18} className="flex-none text-white/60" />
             <div className="min-w-0 flex-1"><div className="truncate font-medium">{d.title}</div>
               <div className="text-xs text-white/60">{d.total} kort · {d.due} å øve på · {d.learned} lært</div></div>
-            <button className="glass-soft rounded-xl px-3 py-1.5 text-sm disabled:opacity-40" disabled={d.total < 3} title={d.total < 3 ? "Trenger minst 3 kort" : "Flervalgsquiz"} onClick={() => startQuiz(d)}>Quiz</button>
-            <button className="btn-primary" disabled={!d.due} onClick={() => start(d)}>Øv ({d.due})</button>
+            <button className="glass-soft rounded-xl px-3 py-1.5 text-sm disabled:opacity-40" disabled={d.total < 3 || starting !== null} title={d.total < 3 ? "Trenger minst 3 kort" : "Flervalgsquiz"} onClick={() => startQuiz(d)}>{starting === `quiz:${d.id}` ? "Henter…" : "Quiz"}</button>
+            <button className="btn-primary" disabled={!d.due || starting !== null} onClick={() => start(d)}>{starting === `study:${d.id}` ? "Henter…" : `Øv (${d.due})`}</button>
             <button title="Se og rediger kortene" onClick={() => toggleEdit(d)} className={`rounded-lg p-1.5 transition hover:bg-white/10 ${editDeck?.deck.id === d.id ? "bg-white/15 text-white/80" : "text-white/50 opacity-0 group-hover:opacity-100"}`}><Pencil size={14} /></button>
             <a href={`/api/study/decks/${d.id}/export`} download title="Last ned stokken som tekst" className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Download size={14} /></a>
             <button title="Slett stokken" onClick={() => confirm(`Slette «${d.title}» og alle kortene?`) && studyApi.delDeck(d.id).then(load)} className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Trash2 size={14} /></button>
