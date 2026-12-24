@@ -165,26 +165,42 @@ function Cards({ model }: { model: string }) {
     }, 250);
     return () => { clearTimeout(t); controller.abort(); };
   }, [term, searchRun]);
-  const [editDeck, setEditDeck] = useState<{ deck: Deck; cards: Card[] } | null>(null);
+  const [editDeck, setEditDeck] = useState<{ deck: Deck; cards: Card[] | null; failed: boolean } | null>(null);
+  const editRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => editRequest.current?.abort(), []);
+  const closeEdit = () => {
+    editRequest.current?.abort();
+    setEditDeck(null);
+  };
+  const loadEditor = (deck: Deck) => {
+    editRequest.current?.abort();
+    const controller = new AbortController();
+    editRequest.current = controller;
+    setEditDeck({ deck, cards: null, failed: false });
+    studyApi.cards(deck.id, false, controller.signal)
+      .then((cards) => { if (!controller.signal.aborted) setEditDeck({ deck, cards, failed: false }); })
+      .catch(() => { if (!controller.signal.aborted) setEditDeck({ deck, cards: null, failed: true }); });
+  };
   const toggleEdit = (d: Deck) => {
-    if (editDeck?.deck.id === d.id) { setEditDeck(null); return; }
-    studyApi.cards(d.id).then((cs) => setEditDeck({ deck: d, cards: cs })).catch(() => {});
+    if (editDeck?.deck.id === d.id) closeEdit();
+    else loadEditor(d);
   };
   const rename = (title: string) => {
     if (!editDeck) return;
-    studyApi.renameDeck(editDeck.deck.id, title).then(() => {
-      setEditDeck((e) => e ? { ...e, deck: { ...e.deck, title } } : e);
+    const id = editDeck.deck.id;
+    studyApi.renameDeck(id, title).then(() => {
+      setEditDeck((e) => e?.deck.id === id ? { ...e, deck: { ...e.deck, title } } : e);
       load();
     }).catch((e) => setErr(clean(e)));
   };
   const delCard = (c: Card) =>
     studyApi.delCard(c.id).then(() => {
-      setEditDeck((e) => e ? { ...e, cards: e.cards.filter((x) => x.id !== c.id) } : e);
+      setEditDeck((e) => e?.cards ? { ...e, cards: e.cards.filter((x) => x.id !== c.id) } : e);
       load();
     });
   const saveCard = (c: Card, front: string, back: string) =>
     studyApi.editCard(c.id, front, back).then(() => {
-      setEditDeck((e) => e ? { ...e, cards: e.cards.map((x) => x.id === c.id ? { ...x, front, back } : x) } : e);
+      setEditDeck((e) => e?.cards ? { ...e, cards: e.cards.map((x) => x.id === c.id ? { ...x, front, back } : x) } : e);
       load();
     });
   const load = () => studyApi.decks().then(setDecks).catch((e) => setErr(clean(e)));
@@ -324,11 +340,18 @@ function Cards({ model }: { model: string }) {
             <button title="Slett stokken" onClick={() => confirm(`Slette «${d.title}» og alle kortene?`) && studyApi.delDeck(d.id).then(load)} className="rounded-lg p-1.5 text-white/50 opacity-0 hover:bg-white/10 group-hover:opacity-100"><Trash2 size={14} /></button>
           </div>))}
         {editDeck && !term && (
-          <div className="glass-soft animate-rise space-y-2 rounded-2xl p-3">
-            <div className="flex items-center gap-2 text-xs text-white/60"><Pencil size={12} />Rediger kort<button className="ml-auto underline" onClick={() => setEditDeck(null)}>Lukk</button></div>
-            <RenameRow title={editDeck.deck.title} onRename={rename} />
-            {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} onDel={delCard} />)}
-            {editDeck.cards.length === 0 && <div className="text-xs text-white/50">Ingen kort i stokken.</div>}
+          <div key={editDeck.deck.id} className="glass-soft animate-rise space-y-2 rounded-2xl p-3" aria-label="Kortredigering">
+            <div className="flex items-center gap-2 text-xs text-white/75"><Pencil size={12} />Rediger kort: {editDeck.deck.title}<button className="ml-auto underline" onClick={closeEdit}>Lukk</button></div>
+            {editDeck.failed ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p role="alert" className="text-sm text-rose-600">Kunne ikke hente kortene.</p>
+                <button className="btn !px-2.5 !py-1 text-xs" onClick={() => loadEditor(editDeck.deck)}>Prøv igjen</button>
+              </div>
+            ) : editDeck.cards === null ? <p role="status" className="text-xs text-white/65">Henter kortene…</p> : <>
+              <RenameRow title={editDeck.deck.title} onRename={rename} />
+              {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} onDel={delCard} />)}
+              {editDeck.cards.length === 0 && <div className="text-xs text-white/50">Ingen kort i stokken.</div>}
+            </>}
           </div>)}
       </div>
     </div>

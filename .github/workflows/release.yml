@@ -42,6 +42,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "NEXUS AI ${{ github.ref_name }}"
-          releaseBody: "2.20.10: Quiz og kortøving viser at kortene hentes. Raske klikk starter ikke flere økter samtidig, og ved feil kan du prøve igjen."
+          releaseBody: "2.20.11: Kortredigeringen viser hvilken stokk du åpner, og du kan prøve igjen hvis kortene ikke lastes. Sene svar kan ikke åpne en annen stokk eller gjenåpne en lukket redigering."
           releaseDraft: false
           prerelease: false
