@@ -7,14 +7,30 @@ const ACTIONS: [string, string][] = [["summarize", "Oppsummer"], ["bullets", "Pu
 const GRADES: [number, string, string][] = [[0, "Igjen", "10 min"], [1, "Vanskelig", ""], [2, "Bra", ""], [3, "Lett", ""]];
 const clean = (e: unknown) => String(e).replace(/^Error: /, "").replace(/^\d+ /, "").replace(/^\{"detail":"(.*)"\}$/, "$1");
 
-function RenameRow({ title, onRename }: { title: string; onRename: (t: string) => void }) {
+function RenameRow({ title, onRename }: { title: string; onRename: (t: string) => Promise<void> }) {
   const [t, setT] = useState(title);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const pending = useRef(false);
   useEffect(() => setT(title), [title]);
+  const name = t.trim();
+  const canSave = name !== "" && name !== title && !saving;
+  const save = async () => {
+    if (pending.current || !canSave) return;
+    pending.current = true;
+    setSaving(true); setError(false);
+    try { await onRename(name); }
+    catch { setError(true); }
+    finally { pending.current = false; setSaving(false); }
+  };
   return (
-    <div className="flex items-center gap-2">
-      <input className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm outline-none focus:border-nx-blue/60" value={t} maxLength={120} onChange={(e) => setT(e.target.value)} />
-      <button className="btn !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!t.trim() || t === title} onClick={() => onRename(t.trim())}>Endre navn</button>
-    </div>);
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="flex items-center gap-2">
+        <input aria-label="Navn på kortstokken" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm outline-none focus:border-nx-blue/60" value={t} maxLength={120} disabled={saving} onChange={(e) => { setT(e.target.value); setError(false); }} />
+        <button type="submit" className="btn !px-2.5 !py-1.5 text-xs disabled:opacity-40" disabled={!canSave}>{saving ? "Lagrer…" : "Endre navn"}</button>
+      </div>
+      {error && <p role="alert" className="mt-1 px-1 text-xs text-rose-600">Kunne ikke lagre navnet. Prøv igjen.</p>}
+    </form>);
 }
 
 function CardRow({ card, onSave, onDel }: { card: Card; onSave: (c: Card, f: string, b: string) => Promise<void>; onDel: (c: Card) => Promise<void> }) {
@@ -178,20 +194,17 @@ function Cards({ model }: { model: string }) {
     editRequest.current = controller;
     setEditDeck({ deck, cards: null, failed: false });
     studyApi.cards(deck.id, false, controller.signal)
-      .then((cards) => { if (!controller.signal.aborted) setEditDeck({ deck, cards, failed: false }); })
+      .then((cards) => { if (!controller.signal.aborted) setEditDeck((e) => e?.deck.id === deck.id ? { ...e, cards, failed: false } : e); })
       .catch(() => { if (!controller.signal.aborted) setEditDeck({ deck, cards: null, failed: true }); });
   };
   const toggleEdit = (d: Deck) => {
     if (editDeck?.deck.id === d.id) closeEdit();
     else loadEditor(d);
   };
-  const rename = (title: string) => {
-    if (!editDeck) return;
-    const id = editDeck.deck.id;
-    studyApi.renameDeck(id, title).then(() => {
-      setEditDeck((e) => e?.deck.id === id ? { ...e, deck: { ...e.deck, title } } : e);
-      load();
-    }).catch((e) => setErr(clean(e)));
+  const rename = async (id: number, title: string) => {
+    await studyApi.renameDeck(id, title);
+    setDecks((ds) => ds.map((d) => d.id === id ? { ...d, title } : d));
+    setEditDeck((e) => e?.deck.id === id ? { ...e, deck: { ...e.deck, title } } : e);
   };
   const delCard = (c: Card) =>
     studyApi.delCard(c.id).then(() => {
@@ -348,7 +361,7 @@ function Cards({ model }: { model: string }) {
                 <button className="btn !px-2.5 !py-1 text-xs" onClick={() => loadEditor(editDeck.deck)}>Prøv igjen</button>
               </div>
             ) : editDeck.cards === null ? <p role="status" className="text-xs text-white/65">Henter kortene…</p> : <>
-              <RenameRow title={editDeck.deck.title} onRename={rename} />
+              <RenameRow title={editDeck.deck.title} onRename={(title) => rename(editDeck.deck.id, title)} />
               {editDeck.cards.map((c) => <CardRow key={c.id} card={c} onSave={saveCard} onDel={delCard} />)}
               {editDeck.cards.length === 0 && <div className="text-xs text-white/50">Ingen kort i stokken.</div>}
             </>}
